@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Sync</h1>
+<p class="muted">Runs <code>python -m roku_docs.sync</code> in the background. One job at a time. Safe to leave this page; jobs keep running.</p>
+{% include "_sync_panel.html" %}
+{% endblock %}

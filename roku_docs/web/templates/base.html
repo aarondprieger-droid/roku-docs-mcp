@@ -7,11 +7,11 @@
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/htmx.min.js" defer></script>
 </head>
-<body>
+<body hx-headers='{"X-Token": "{{ TOKEN }}"}'>
 <header>
   <a class="brand" href="/">Roku Docs MCP</a>
   <nav>
-    {% for key, label in [("dashboard","Dashboard"),("search","Search"),("browse","Browse"),("playground","Playground")] %}
+    {% for key, label in [("dashboard","Dashboard"),("search","Search"),("browse","Browse"),("sync","Sync"),("playground","Playground")] %}
     <a href="{{ '/' if key == 'dashboard' else '/' ~ key }}" class="{{ 'on' if active == key }}">{{ label }}</a>
     {% endfor %}
   </nav>

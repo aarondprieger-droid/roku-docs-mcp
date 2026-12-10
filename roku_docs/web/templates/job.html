@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>{{ job.kind }} · {{ job.started.replace("T", " ") }}</h1>
+{% if job.summary %}<p class="muted">{{ job.summary }}</p>{% endif %}
+{% include "_log.html" %}
+<p><a href="/sync">← Back to sync</a></p>
+{% endblock %}

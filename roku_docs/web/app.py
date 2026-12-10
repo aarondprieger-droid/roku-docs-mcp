@@ -1,9 +1,12 @@
 """Local web UI for the Roku docs MCP server. Read-only phase: dashboard, search, browse, playground."""
+import asyncio
+import json
 import re
+import secrets
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
@@ -11,6 +14,7 @@ from markupsafe import Markup, escape
 
 from .. import config as C
 from .. import core
+from .jobs import KINDS, Busy, manager
 
 HERE = Path(__file__).parent
 app = FastAPI(title="Roku Docs MCP Manager", docs_url=None, redoc_url=None)
@@ -46,6 +50,28 @@ def snippet(s: str) -> Markup:
 
 
 templates.env.filters["snippet"] = snippet
+
+# Per-launch secret. State-changing routes require it, so a random web page that makes the
+# browser POST to localhost cannot start jobs (it cannot read this token: no CORS, same-origin only).
+TOKEN = secrets.token_urlsafe(24)
+templates.env.globals["TOKEN"] = TOKEN
+
+
+@app.middleware("http")
+async def _local_host_only(request: Request, call_next):
+    """Reject non-local Host headers (DNS rebinding) before anything runs."""
+    host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]")
+    if host not in ("127.0.0.1", "localhost", "::1", "testserver"):
+        return JSONResponse({"error": "bad host"}, status_code=403)
+    return await call_next(request)
+
+
+def require_token(request: Request):
+    if not secrets.compare_digest(request.headers.get("x-token", ""), TOKEN):
+        raise HTTPException(403, "Missing or bad token. Reload the page.")
+    origin = request.headers.get("origin")
+    if origin and origin.split("://", 1)[-1] != request.headers.get("host"):
+        raise HTTPException(403, "Cross-origin request refused.")
 
 
 def page(request: Request, name: str, **ctx):
@@ -111,3 +137,66 @@ async def run_tool(request: Request, tool: str):
     except Exception as e:  # show tool errors rather than a 500
         out = f"ERROR: {type(e).__name__}: {e}"
     return page(request, "_tool_output.html", tool=tool, kwargs=kwargs, out=out)
+
+
+# ---- Sync -------------------------------------------------------------
+def _job_view(request: Request, notice: str = ""):
+    return page(request, "_sync_panel.html", cur=manager.current, last=manager.last,
+                history=manager.history(), kinds=KINDS, notice=notice)
+
+
+@app.get("/sync", response_class=HTMLResponse)
+def sync_page(request: Request):
+    return page(request, "sync.html", cur=manager.current, last=manager.last,
+                history=manager.history(), kinds=KINDS, active="sync")
+
+
+@app.get("/sync/panel", response_class=HTMLResponse)
+def sync_panel(request: Request):
+    return _job_view(request)
+
+
+@app.post("/sync/start/{kind}", response_class=HTMLResponse, dependencies=[Depends(require_token)])
+def sync_start(request: Request, kind: str):
+    if kind not in KINDS:
+        raise HTTPException(404)
+    try:
+        manager.start(kind)
+        return _job_view(request)
+    except Busy as e:
+        return _job_view(request, str(e))
+
+
+@app.post("/sync/cancel", response_class=HTMLResponse, dependencies=[Depends(require_token)])
+def sync_cancel(request: Request):
+    manager.cancel()
+    return _job_view(request, "Stop requested.")
+
+
+@app.get("/sync/job/{job_id}", response_class=HTMLResponse)
+def sync_job(request: Request, job_id: str):
+    j = manager.get(job_id)
+    if not j:
+        raise HTTPException(404)
+    return page(request, "job.html", job=j, active="sync")
+
+
+@app.get("/sync/stream/{job_id}")
+async def sync_stream(job_id: str):
+    j = manager.get(job_id)
+    if not j:
+        raise HTTPException(404)
+
+    async def gen():
+        i = 0
+        while True:
+            n = len(j.lines)
+            for line in j.lines[i:n]:
+                yield f"data: {json.dumps(line)}\n\n"
+            i = n
+            if not j.running and i >= len(j.lines):
+                yield f"event: done\ndata: {json.dumps({'code': j.code, 'cancelled': j.cancelled})}\n\n"
+                return
+            await asyncio.sleep(0.4)
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})

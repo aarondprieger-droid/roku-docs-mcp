@@ -10,5 +10,5 @@
 {% if not s.index_ok %}<p class="warn">No index yet. Run a sync to build one.</p>
 {% elif s.indexed != s.pages_on_disk %}<p class="warn">Index ({{ s.indexed }}) and pages on disk ({{ s.pages_on_disk }}) differ: a reindex may be needed.</p>{% endif %}
 {% if s.last_sync_line %}<p class="muted">Last sync log line: <code>{{ s.last_sync_line }}</code></p>{% endif %}
-<p class="muted">Sync, scheduling and MCP registration controls arrive in later phases.</p>
+<p class="muted"><a href="/sync">Sync</a> is available. Scheduling and MCP registration controls arrive in later phases.</p>
 {% endblock %}

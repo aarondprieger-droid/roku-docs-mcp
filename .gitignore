@@ -5,3 +5,5 @@ sync.log
 data/index.db
 data/pages/
 data/*.log
+data/jobs.json
+data/joblogs/

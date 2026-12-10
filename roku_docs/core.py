@@ -30,7 +30,7 @@ def _fts_query(q: str, op: str) -> str:
     return f" {op} ".join(f'"{t}"*' for t in re.findall(r"[\w.]+", q))
 
 
-def search(query: str, limit: int = 20) -> list[dict]:
+def search(query: str, limit: int = 20, marks: tuple[str, str] = ("[[", "]]")) -> list[dict]:
     con = db()
     try:
         for op in ("AND", "OR"):
@@ -38,9 +38,9 @@ def search(query: str, limit: int = 20) -> list[dict]:
             if not fq:
                 return []
             rows = con.execute(
-                "SELECT slug, title, snippet(docs_fts,1,'[[',']]','...',24) AS snip "
+                "SELECT slug, title, snippet(docs_fts,1,?,?,'...',24) AS snip "
                 "FROM docs_fts WHERE docs_fts MATCH ? ORDER BY bm25(docs_fts,10.0,1.0) LIMIT ?",
-                (fq, limit)).fetchall()
+                (marks[0], marks[1], fq, limit)).fetchall()
             if rows:
                 return [dict(r) for r in rows]
         return []

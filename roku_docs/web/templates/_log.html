@@ -1,0 +1,3 @@
+<pre id="log" class="out log" data-job="{{ job.id }}" data-live="{{ 1 if job.running else 0 }}">{{ job.lines | join("\n") }}</pre>
+<p id="log-status" class="muted">{% if job.running %}Running…{% else %}Finished (exit {{ job.code }}{{ ", stopped" if job.cancelled }}).{% endif %}</p>
+<script src="/static/log.js"></script>
