@@ -188,6 +188,14 @@ On macOS/Linux: `make test`.
 
 They check the tool contract, index size, mirror freshness (fails if older than 60 days), search and `get_doc` behavior, and that every page in the site's sidebar nav is indexed.
 
+The web UI also has a browser smoke test (headless Chromium via Playwright, not part of `discover`): it clicks through every page, the live search, the Sync log stream and the Connect "Test the server" button, fails on any browser console error, and saves screenshots. It never registers, removes or reschedules anything.
+
+```powershell
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m playwright install chromium
+.venv\Scripts\python.exe tests\ui_check.py [--no-sync] [--shots DIR]
+```
+
 ## Web manager
 
 A local web UI for everything above: search and browse the docs, run and monitor syncs, manage the weekly schedule, and register the MCP server with Claude. It runs as its own process, separate from the stdio MCP server, and shares the same `data/` folder.
