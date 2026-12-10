@@ -14,7 +14,7 @@ from markupsafe import Markup, escape
 
 from .. import config as C
 from .. import core
-from . import scheduler
+from . import mcpreg, scheduler
 from .jobs import KINDS, Busy, manager
 
 HERE = Path(__file__).parent
@@ -245,3 +245,40 @@ def schedule_remove(request: Request):
 @app.post("/schedule/run", response_class=HTMLResponse, dependencies=[Depends(require_token)])
 def schedule_run(request: Request):
     return _sched_action(request, scheduler.run_now)
+
+
+# ---- MCP / Connect ----------------------------------------------------
+def _connect_view(request: Request, notice: str = "", ok: bool = True, test=None):
+    return page(request, "_connect_panel.html", code=mcpreg.code_status(), desktop=mcpreg.desktop_status(),
+                add_cmd=mcpreg.code_add_command(), snippet=mcpreg.desktop_snippet(),
+                notice=notice, ok=ok, test=test)
+
+
+@app.get("/connect", response_class=HTMLResponse)
+def connect_page(request: Request):
+    return page(request, "connect.html", active="connect")
+
+
+@app.get("/connect/panel", response_class=HTMLResponse)
+def connect_panel(request: Request):
+    return _connect_view(request)
+
+
+CONNECT_ACTIONS = {
+    "code-register": mcpreg.code_register, "code-remove": mcpreg.code_remove,
+    "desktop-register": mcpreg.desktop_register, "desktop-remove": mcpreg.desktop_remove,
+}
+
+
+@app.post("/connect/{action}", response_class=HTMLResponse, dependencies=[Depends(require_token)])
+async def connect_action(request: Request, action: str):
+    if action == "test":
+        return _connect_view(request, test=await mcpreg.test_server())
+    fn = CONNECT_ACTIONS.get(action)
+    if not fn:
+        raise HTTPException(404)
+    try:
+        msg = await asyncio.to_thread(fn)
+        return await asyncio.to_thread(_connect_view, request, msg)
+    except mcpreg.RegError as e:
+        return await asyncio.to_thread(_connect_view, request, str(e), False)

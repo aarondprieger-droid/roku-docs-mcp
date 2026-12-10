@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Connect to Claude</h1>
+<p class="muted">Register the <code>roku-docs</code> MCP server with Claude Code and Claude Desktop, and check that it starts.</p>
+<div id="connect" hx-get="/connect/panel" hx-trigger="load" hx-swap="innerHTML"><p class="muted">Checking registrations (this can take a few seconds)…</p></div>
+{% endblock %}

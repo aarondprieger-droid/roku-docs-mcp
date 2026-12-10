@@ -1,0 +1,48 @@
+{% if notice %}<p class="{{ 'ok' if ok else 'warn' }}">{{ notice }}</p>{% endif %}
+<div class="cards two">
+  <div class="card">
+    <h3>Claude Code</h3>
+    {% if not code.available %}<p class="warn">`claude` CLI not found on PATH.</p>
+    {% elif code.error %}<p class="warn">{{ code.error }}</p>
+    {% elif code.registered %}
+      <div class="n small">{{ "Connected" if code.connected else "Registered, not connected" }}</div>
+      <div class="muted">scope: {{ code.detail.scope }}</div>
+      {% if not code.current %}<p class="warn">Registered command differs from this install (moved or old setup).</p>{% endif %}
+    {% else %}<div class="n small">Not registered</div>{% endif %}
+    {% if code.available %}<div class="actions">
+      <button hx-post="/connect/code-register" hx-target="#connect" hx-swap="innerHTML">{{ "Re-register" if code.registered else "Register" }}</button>
+      {% if code.registered %}<button class="danger" hx-post="/connect/code-remove" hx-target="#connect" hx-swap="innerHTML" hx-confirm="Remove roku-docs from Claude Code?">Remove</button>{% endif %}
+    </div>{% endif %}
+  </div>
+  <div class="card">
+    <h3>Claude Desktop</h3>
+    {% if desktop.error %}<p class="warn">{{ desktop.error }}</p>
+    {% elif desktop.registered %}
+      <div class="n small">Registered</div>
+      {% if not desktop.current %}<p class="warn">Registered command differs from this install (moved or old setup).</p>{% endif %}
+    {% else %}<div class="n small">Not registered</div>{% endif %}
+    <div class="muted path">{{ desktop.path }}{{ "" if desktop.file_exists else " (will be created)" }}</div>
+    <div class="actions">
+      <button hx-post="/connect/desktop-register" hx-target="#connect" hx-swap="innerHTML"
+        hx-confirm="Edit the Claude Desktop config? A timestamped backup is saved next to it.">{{ "Update" if desktop.registered else "Register" }}</button>
+      {% if desktop.registered %}<button class="danger" hx-post="/connect/desktop-remove" hx-target="#connect" hx-swap="innerHTML" hx-confirm="Remove roku-docs from Claude Desktop?">Remove</button>{% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="tool">
+  <h3>Test the server</h3>
+  <p class="muted">Starts the server the way a client would (from a different folder) and calls its tools.</p>
+  <button hx-post="/connect/test" hx-target="#connect" hx-swap="innerHTML" hx-indicator="#testing">Run test</button>
+  <span id="testing" class="htmx-indicator muted">running…</span>
+  {% if test %}
+    {% if test.ok %}<p class="ok">Started in {{ test.seconds }}s. Tools: {{ test.tools | join(", ") }}</p><pre class="out">{{ test.status }}</pre>
+    {% else %}<p class="warn">Failed: {{ test.error }}</p>{% endif %}
+    <div class="muted path">{{ test.command | join(" ") }}</div>
+  {% endif %}
+</div>
+
+<details class="tool"><summary>Manual setup snippets</summary>
+  <h4>Claude Code</h4><pre class="out">{{ add_cmd }}</pre>
+  <h4>Claude Desktop (merge into <code>mcpServers</code>)</h4><pre class="out">{{ snippet }}</pre>
+</details>

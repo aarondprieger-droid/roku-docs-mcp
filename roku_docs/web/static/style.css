@@ -25,3 +25,5 @@ button{padding:.35rem .9rem;border:0;border-radius:6px;background:var(--accent);
 .log{max-height:420px;font:12.5px/1.4 ui-monospace,Consolas,monospace}.hist{border-collapse:collapse;width:100%}.hist td,.hist th{padding:.35rem .6rem;border-bottom:1px solid var(--line);text-align:left}
 .card.wide{margin:1rem 0}.ok{background:#d1e7dd;color:#0a3622;padding:.6rem .9rem;border-radius:6px}
 select{padding:.3rem .5rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+.cards.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}.path{word-break:break-all;font-size:.85em}
+.htmx-indicator{opacity:0}.htmx-request .htmx-indicator,.htmx-request.htmx-indicator{opacity:1}
