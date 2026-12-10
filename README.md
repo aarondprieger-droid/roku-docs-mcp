@@ -90,11 +90,23 @@ On macOS/Linux, use `.venv/bin/python` in place of `.venv\Scripts\python.exe`.
 | `--limit N` | Fetch at most N pages (for testing). |
 | `--index-only` | Skip the crawl and rebuild the index from `data/pages/`. |
 
-[refresh.cmd](refresh.cmd) runs an incremental sync and appends output to `data/sync.log`. It is suitable for Windows Task Scheduler. On macOS/Linux, [refresh.sh](refresh.sh) does the same; schedule it with cron, e.g. weekly on Mondays at 03:00:
+[refresh.cmd](refresh.cmd) runs an incremental sync and appends output to `data/sync.log`. It is suitable for Windows Task Scheduler. On macOS/Linux, [refresh.sh](refresh.sh) does the same; schedule it with cron.
 
-```cron
-0 3 * * 1 /path/to/roku-docs-mcp/refresh.sh
+To schedule a weekly sync (Sundays at 03:00 by default), run the helper for your platform after setup:
+
+```powershell
+# Windows (Task Scheduler)
+.\schedule.ps1                           # or: .\schedule.ps1 -Day Monday -Time 4:30AM
+.\schedule.ps1 -Remove
 ```
+
+```bash
+# macOS / Linux (cron)
+./schedule.sh                            # or: ./schedule.sh 1 4  (Mondays at 04:00)
+./schedule.sh --remove
+```
+
+Both are safe to re-run; they replace the existing job. The Windows task starts a missed run when the machine next wakes. Cron does not catch up, so on a laptop that sleeps overnight, pick a time when it is awake. Output is appended to `data/sync.log`.
 
 On macOS, a launchd agent works too, but cron is still available and simpler.
 
