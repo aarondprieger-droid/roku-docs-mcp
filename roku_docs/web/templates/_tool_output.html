@@ -1,0 +1,2 @@
+<div class="muted"><code>{{ tool }}({% for k, v in kwargs.items() %}{{ k }}={{ v | tojson }}{{ ", " if not loop.last }}{% endfor %})</code></div>
+<pre class="out">{{ out }}</pre>

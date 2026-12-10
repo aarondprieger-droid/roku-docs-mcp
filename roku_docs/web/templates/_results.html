@@ -1,0 +1,7 @@
+{% if q.strip() and not results %}<p class="muted">No results for “{{ q }}”.</p>{% endif %}
+<ul class="results">
+{% for r in results %}
+  <li><a href="/doc/{{ r.slug }}">{{ r.title }}</a> <span class="slug">{{ r.slug }}</span>
+  <div class="snip">{{ r.snip | snippet }}</div></li>
+{% endfor %}
+</ul>

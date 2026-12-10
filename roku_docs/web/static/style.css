@@ -1,0 +1,23 @@
+:root{--bg:#fff;--fg:#1d1d24;--muted:#6b6b78;--accent:#6f1ab1;--line:#e4e4ea;--card:#f6f4fa}
+@media (prefers-color-scheme:dark){:root{--bg:#16161c;--fg:#e8e8ee;--muted:#9a9aa8;--accent:#b98aea;--line:#2e2e38;--card:#1f1f28}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,sans-serif}
+a{color:var(--accent)}
+header{display:flex;gap:1.5rem;align-items:center;padding:.6rem 1.5rem;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:1}
+.brand{font-weight:700;text-decoration:none}
+nav{display:flex;gap:1rem;flex:1}nav a{text-decoration:none;color:var(--muted);padding:.2rem 0}nav a.on{color:var(--fg);border-bottom:2px solid var(--accent)}
+.quick input{padding:.35rem .6rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+main{max-width:980px;margin:1.5rem auto;padding:0 1.5rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1rem;margin:1rem 0}
+.card{background:var(--card);border-radius:10px;padding:1rem}.card .n{font-size:1.8rem;font-weight:700}.card .n.small{font-size:1rem;padding:.6rem 0}
+.muted{color:var(--muted)}.warn{background:#fff3cd;color:#664d03;padding:.6rem .9rem;border-radius:6px}
+input.big{width:100%;font-size:1.1rem;padding:.6rem .8rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.results{list-style:none;padding:0}.results li{padding:.7rem 0;border-bottom:1px solid var(--line)}
+.slug{color:var(--muted);font-size:.85em;margin-left:.5rem}.snip{color:var(--muted)}mark{background:#ffe08a;color:#000;border-radius:2px}
+.tree .node{padding:.1rem 0}.tree a.cat{font-weight:600}
+.l1{margin-left:1.2rem}.l2{margin-left:2.4rem}.l3{margin-left:3.6rem}.l4{margin-left:4.8rem}.l5{margin-left:6rem}.l6{margin-left:7.2rem}
+.doc{overflow-wrap:anywhere}.doc pre,.out{background:var(--card);padding:.8rem;border-radius:6px;overflow:auto;white-space:pre-wrap}
+.doc table{border-collapse:collapse}.doc td,.doc th{border:1px solid var(--line);padding:.3rem .6rem}
+.tool{background:var(--card);border-radius:10px;padding:1rem;margin:1rem 0}.tool label{margin-right:1rem}
+.tool input{padding:.3rem .5rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+button{padding:.35rem .9rem;border:0;border-radius:6px;background:var(--accent);color:#fff;cursor:pointer}

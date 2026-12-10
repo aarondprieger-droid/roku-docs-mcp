@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block body %}
+<p class="muted">{{ d.section }}</p>
+<article class="doc">{{ html }}</article>
+<p class="muted">Source: <a href="{{ d.url }}" target="_blank" rel="noopener noreferrer">{{ d.url }}</a> · updated {{ d.updated_at }}</p>
+{% endblock %}

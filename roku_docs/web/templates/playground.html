@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Tool playground</h1>
+<p class="muted">Calls the real MCP tool functions and shows the exact text Claude receives.</p>
+<div class="tools">
+{% for tool, fields in tools.items() %}
+  <form class="tool" hx-post="/playground/{{ tool }}" hx-target="#out-{{ tool }}">
+    <h3>{{ tool }}</h3>
+    {% for name, kind, default in fields %}
+    <label>{{ name }} <input name="{{ name }}" type="{{ kind }}" value="{{ default }}"></label>
+    {% endfor %}
+    <button>Run</button>
+    <div id="out-{{ tool }}"></div>
+  </form>
+{% endfor %}
+</div>
+{% endblock %}

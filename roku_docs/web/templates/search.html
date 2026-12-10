@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Search</h1>
+<input class="big" name="q" value="{{ q }}" placeholder="e.g. roUrlTransfer, ECP keypress, Label…" autofocus
+  hx-get="/search" hx-trigger="input changed delay:250ms, search" hx-target="#results" hx-push-url="true">
+<div id="results">{% include "_results.html" %}</div>
+{% endblock %}
