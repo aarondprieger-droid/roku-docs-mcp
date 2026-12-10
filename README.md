@@ -57,13 +57,79 @@ Build the mirror and index. The crawled pages and the index are not committed, s
 
 The first run fetches every page at roughly one request per second, so expect it to take a while. Later runs are incremental.
 
-#### Register with Claude Code (Windows)
+## Connecting to Claude
+
+The server speaks MCP over stdio, so the client launches it as a subprocess. Finish the installation steps above first (the mirror and index must exist), then register it with the client you use.
+
+### Claude Code
+
+Pick the command for your platform. Replace the path with the absolute path to your clone.
 
 ```powershell
-claude mcp add roku-docs -- C:\path\to\roku-docs-mcp\.venv\Scripts\python.exe -m roku_docs.server
+# Windows (PowerShell)
+claude mcp add roku-docs --scope user -e PYTHONPATH=C:\path\to\roku-docs-mcp -- C:\path\to\roku-docs-mcp\.venv\Scripts\python.exe -m roku_docs.server
 ```
 
-For other MCP clients, use the same command (`python -m roku_docs.server`, or `run-server.sh` on macOS/Linux) with the repo folder as the working directory, or set `PYTHONPATH` to it.
+```bash
+# macOS / Linux
+claude mcp add roku-docs --scope user -- "$PWD/run-server.sh"
+```
+
+`PYTHONPATH` is needed on Windows because Claude Code does not start the server from the repo folder, so Python would otherwise fail to find the `roku_docs` package. `run-server.sh` handles this itself.
+
+Scope controls where the registration applies:
+
+| Scope | Flag | Effect |
+| --- | --- | --- |
+| Local | *(default)* | Only the current project, only for you. |
+| User | `--scope user` | Every project on your machine. Recommended, since Roku questions come up in any channel repo. |
+| Project | `--scope project` | Writes a shared `.mcp.json` in the current project for the whole team. Each person's clone lives in a different place, so use a path that works for everyone or have teammates register it themselves. |
+
+Verify the connection:
+
+```powershell
+claude mcp list              # roku-docs should show as connected
+claude mcp get roku-docs     # shows the command, args and env it will run
+```
+
+Inside a Claude Code session, run `/mcp` to see the server status and its four tools. If you registered it while a session was open, restart the session. Then try: "Use the roku-docs server to look up `roUrlTransfer`." The tools appear as `mcp__roku-docs__search_docs`, `mcp__roku-docs__get_doc`, `mcp__roku-docs__list_docs` and `mcp__roku-docs__docs_status`.
+
+To remove or re-register (for example after moving the repo):
+
+```powershell
+claude mcp remove roku-docs
+```
+
+If you registered at a different scope, add `--scope user` (or `project`) to match.
+
+### Claude Desktop
+
+Add the server to `claude_desktop_config.json` (Windows: `%APPDATA%\Claude\`, macOS: `~/Library/Application Support/Claude/`), then fully restart Claude Desktop.
+
+```json
+{
+  "mcpServers": {
+    "roku-docs": {
+      "command": "C:\\path\\to\\roku-docs-mcp\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "roku_docs.server"],
+      "env": { "PYTHONPATH": "C:\\path\\to\\roku-docs-mcp" }
+    }
+  }
+}
+```
+
+On macOS/Linux, use `"command": "/path/to/roku-docs-mcp/run-server.sh"` and omit `args` and `env`.
+
+### Other MCP clients
+
+Run `python -m roku_docs.server` from the repo's virtualenv (or `run-server.sh` on macOS/Linux) with the repo folder as the working directory, or set `PYTHONPATH` to it.
+
+### Troubleshooting
+
+- **Server shows as failed:** run the command from your registration by hand. A `ModuleNotFoundError: roku_docs` means `PYTHONPATH` is missing or wrong.
+- **Searches return nothing or `docs_status` reports 0 pages:** the mirror has not been built. Run the sync step from Installation.
+- **Stale answers:** call `docs_status` to see when the mirror was last fetched, then see [Refreshing the mirror](#refreshing-the-mirror).
+- **After editing the server code:** restart the client so it relaunches the process.
 
 ## Usage
 
