@@ -1,5 +1,6 @@
 """CLI: python -m roku_docs.sync [--full] [--limit N] [--index-only]"""
 import argparse
+import sys
 import time
 
 from . import crawler, indexer
@@ -12,11 +13,16 @@ def main():
     ap.add_argument("--index-only", action="store_true")
     a = ap.parse_args()
     t = time.time()
+    stats = {}
     if not a.index_only:
         print("crawling...")
-        print("crawl:", crawler.crawl(full=a.full, limit=a.limit))
+        stats = crawler.crawl(full=a.full, limit=a.limit)
+        print("crawl:", stats)
     indexer.build()
     print(f"done in {time.time() - t:.0f}s")
+    if stats.get("failed") or stats.get("uncovered"):
+        print("INCOMPLETE: some published pages failed or are missing; re-run sync.", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

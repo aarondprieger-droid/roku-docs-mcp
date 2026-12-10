@@ -13,6 +13,7 @@ from . import config as C
 
 LOCALE = re.compile(r"^(?:[a-z]{2}-[a-z]{2})$")
 LINK = re.compile(r"\]\(([^)\s]+)")
+LLMS_LINK = re.compile(r"\]\((https?://[^)\s]+)\)")
 HREF = re.compile(r'href="([^"]+)"')
 
 
@@ -147,6 +148,30 @@ def seed_from_nav(client: httpx.Client, log=print) -> list[dict]:
     return json.loads(C.NAV.read_text("utf-8")) if C.NAV.exists() else []
 
 
+def seed_from_llms(client: httpx.Client, log=print) -> set[str]:
+    """Slugs from the site's llms.txt index parts: a published page list that does not
+    depend on the sidebar's HTML. Falls back to the last saved copy if every part fails."""
+    found: set[str] = set()
+    for url in C.LLMS_PARTS:
+        for attempt in range(C.MAX_RETRIES):
+            time.sleep(C.DELAY_SECONDS * (2 ** attempt if attempt else 1))
+            try:
+                r = client.get(url, follow_redirects=True)
+            except httpx.HTTPError:
+                continue
+            if r.status_code == 200 and not r.text.lstrip().lower().startswith(("<!doctype", "<html")):
+                part = {s for s in map(slug_from_url, LLMS_LINK.findall(r.text)) if s}
+                log(f"  llms: {len(part)} pages from {url}")
+                found |= part
+                break
+        else:
+            log(f"  llms: FAILED to read {url}")
+    if found:
+        C.LLMS.write_text(json.dumps(sorted(found)), "utf-8")
+        return found
+    return set(json.loads(C.LLMS.read_text("utf-8"))) if C.LLMS.exists() else set()
+
+
 def seed_from_sitemap(client: httpx.Client) -> set[str]:
     try:
         r = client.get(C.SITEMAP, follow_redirects=True)
@@ -164,9 +189,11 @@ def crawl(full: bool = False, limit: int | None = None, log=print) -> dict:
         for k, v in json.loads(C.MANIFEST.read_text("utf-8")).items():
             manifest.setdefault(k.lower(), v)
     stats = dict(new=0, updated=0, unchanged=0, missing=0, failed=0)
+    not_found: set[str] = set()
     with httpx.Client(headers={"User-Agent": C.USER_AGENT}, timeout=30) as client:
         nav = [n["slug"] for n in seed_from_nav(client, log)]
-        queue = deque(dict.fromkeys(C.SEEDS + nav + sorted(seed_from_sitemap(client)) + list(manifest)))
+        llms = seed_from_llms(client, log)
+        queue = deque(dict.fromkeys(C.SEEDS + nav + sorted(llms) + sorted(seed_from_sitemap(client)) + list(manifest)))
         seen = set(queue)
         n = 0
         while queue:
@@ -195,7 +222,9 @@ def crawl(full: bool = False, limit: int | None = None, log=print) -> dict:
                 links = entry.get("links", [])
             elif status == "missing":
                 stats["missing"] += 1
+                not_found.add(slug)
                 manifest.pop(slug, None)
+                (C.PAGES / f"{slug}.md").unlink(missing_ok=True)  # page was removed upstream
                 continue
             else:
                 stats["failed"] += 1
@@ -209,4 +238,23 @@ def crawl(full: bool = False, limit: int | None = None, log=print) -> dict:
                 log(f"  {n} fetched, {len(queue)} queued  {stats}")
                 C.MANIFEST.write_text(json.dumps(manifest), "utf-8")
     C.MANIFEST.write_text(json.dumps(manifest), "utf-8")
+    if not limit:
+        stats["uncovered"] = check_coverage(set(nav) | llms, set(manifest), not_found, log)
     return stats
+
+
+def check_coverage(published: set[str], have: set[str], not_found: set[str], log=print) -> list[str]:
+    """Every page the site publishes (sidebar nav + llms.txt) must be mirrored. Pages the
+    site lists but serves as 404 are recorded in gone.json and excused. Returns the rest."""
+    gone = set(json.loads(C.GONE.read_text("utf-8"))) if C.GONE.exists() else set()
+    gone = {s for s in gone | (not_found & published) if s not in have}
+    C.GONE.write_text(json.dumps(sorted(gone), indent=1) + "\n", "utf-8")
+    if not published:
+        log("  coverage: no published page list could be read; cannot verify completeness")
+        return ["<no page list>"]
+    missing = sorted(published - have - gone)
+    log(f"  coverage: {len(published & have)}/{len(published)} published pages mirrored, "
+        f"{len(gone & published)} listed-but-404, {len(missing)} missing")
+    if missing:
+        log(f"  MISSING: {missing[:25]}")
+    return missing

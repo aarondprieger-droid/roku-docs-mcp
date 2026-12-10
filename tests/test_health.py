@@ -213,6 +213,21 @@ class NavCoverage(unittest.TestCase):
         self.assertIn("Section: BrightScript > Components", b)
 
 
+class LlmsCoverage(unittest.TestCase):
+    """Every page in the site's own llms.txt index (saved by the crawler) must be mirrored.
+    Independent of the sidebar scrape, so it still catches gaps if the nav HTML changes."""
+
+    def test_every_published_page_is_indexed(self):
+        llms_file = ROOT / "data" / "llms.json"
+        self.assertTrue(llms_file.exists(), "data/llms.json missing; run python -m roku_docs.sync")
+        published = set(json.loads(llms_file.read_text("utf-8")))
+        self.assertGreater(len(published), 500, "llms index looks truncated")
+        gone_file = ROOT / "data" / "gone.json"
+        gone = set(json.loads(gone_file.read_text("utf-8"))) if gone_file.exists() else set()
+        missing = sorted(published - gone - with_session(_indexed_slugs))
+        self.assertFalse(missing, f"{len(missing)} published pages not indexed: {missing[:25]}")
+
+
 class Consistency(unittest.TestCase):
     def test_search_hits_resolve_with_get_doc(self):
         async def f(s):
