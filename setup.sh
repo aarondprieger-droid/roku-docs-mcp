@@ -27,3 +27,6 @@ fi
 echo
 echo "Register with Claude Code:"
 echo "  claude mcp add roku-docs -- \"$PWD/run-server.sh\""
+echo
+echo "Web manager (search, sync, schedule, connect):"
+echo "  ./run-web.sh   (or: make web)"

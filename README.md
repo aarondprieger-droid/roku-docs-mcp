@@ -32,7 +32,7 @@ cd roku-docs-mcp
 # or: ./setup.sh --no-sync   to skip the (slow) first crawl and run `make sync` later
 ```
 
-A `Makefile` wraps the common tasks: `make setup`, `make sync`, `make reindex`, `make test`, `make run`. Set `PYTHON=/path/to/python3` if the default interpreter is older than 3.10 (on macOS, `brew install python`).
+A `Makefile` wraps the common tasks: `make setup`, `make sync`, `make reindex`, `make test`, `make run`, `make web`. Set `PYTHON=/path/to/python3` if the default interpreter is older than 3.10 (on macOS, `brew install python`).
 
 Register with Claude Code:
 
@@ -178,7 +178,7 @@ On macOS, a launchd agent works too, but cron is still available and simpler.
 
 ### Tests
 
-The health tests start the real server over stdio and exercise every tool. They are read-only and never crawl.
+The health tests start the real server over stdio and exercise every tool. They are read-only and never crawl. The web UI tests use mocked schedulers, a mocked `claude` CLI and a temp Desktop config, so they never change your real settings.
 
 ```powershell
 .venv\Scripts\python.exe -m unittest discover -s tests -v
@@ -187,6 +187,32 @@ The health tests start the real server over stdio and exercise every tool. They 
 On macOS/Linux: `make test`.
 
 They check the tool contract, index size, mirror freshness (fails if older than 60 days), search and `get_doc` behavior, and that every page in the site's sidebar nav is indexed.
+
+## Web manager
+
+A local web UI for everything above: search and browse the docs, run and monitor syncs, manage the weekly schedule, and register the MCP server with Claude. It runs as its own process, separate from the stdio MCP server, and shares the same `data/` folder.
+
+```powershell
+.venv\Scripts\python.exe -m roku_docs.web      # or run-web.cmd
+```
+
+On macOS/Linux: `make web` or `./run-web.sh`. It opens http://127.0.0.1:8787/ (use `--port N` to change, `--no-browser` to skip opening one).
+
+| Page | What it does |
+| --- | --- |
+| Dashboard | Pages indexed, index size, last fetch, next scheduled sync. |
+| Search / Browse | Live full-text search, the site's nav tree, and rendered doc pages. |
+| Sync | Incremental, full, or reindex-only runs with a live log and history of the last 50 jobs. |
+| Schedule | Create, change, remove or run the weekly sync (Task Scheduler on Windows, cron elsewhere; it wraps `schedule.ps1` / `schedule.sh`). |
+| Connect | Register or remove `roku-docs` in Claude Code and Claude Desktop, flag stale registrations, and test that the server starts. |
+| Playground | Call the four MCP tools and see exactly what Claude receives. |
+
+Notes:
+
+- **Local only.** It binds to `127.0.0.1`, rejects other `Host` headers, and requires a per-launch token on every action that changes something, so a web page in your browser can't trigger syncs or edit your config.
+- **One sync at a time.** `data/sync.lock` is shared by the CLI, the scheduled task and the web UI. A second sync exits with code 2 and says which process holds the lock; a lock left by a crashed run is cleared automatically.
+- **Claude Desktop edits** keep your other settings and save a timestamped `.bak-` copy of the config first. The Microsoft Store build of Claude Desktop keeps its config under `%LOCALAPPDATA%\Packages\Claude_*`; the page finds it. Fully restart Desktop afterwards.
+- **cron runs on the hour.** On macOS/Linux the schedule time is rounded to a whole hour, matching `schedule.sh`.
 
 ## How it works
 
@@ -197,9 +223,10 @@ They check the tool contract, index size, mirror freshness (fails if older than 
 
 | Path | Purpose | Committed |
 | --- | --- | --- |
-| `roku_docs/` | Crawler, indexer, sync CLI, MCP server | yes |
+| `roku_docs/` | Crawler, indexer, sync CLI, MCP server, web manager (`roku_docs/web/`) | yes |
 | `data/manifest.json`, `nav.json`, `gone.json` | Crawl state, site nav tree, known-404 pages | yes |
 | `data/pages/`, `data/index.db` | Mirrored markdown and search index | no (rebuilt by sync) |
+| `data/jobs.json`, `data/joblogs/`, `data/sync.lock` | Web UI job history and logs, sync lock | no |
 
 ## Limits
 
@@ -210,7 +237,7 @@ They check the tool contract, index size, mirror freshness (fails if older than 
 - **Keyword search, not semantic.** FTS5 matches terms (with prefix matching), not meaning. Use exact API or node names for best results.
 - **Output truncation.** `get_doc` truncates at 30,000 characters by default; pass a larger `max_chars` for long pages.
 - **Flat slugs.** Pages are keyed by their final path segment, lowercased. Two pages sharing a final segment would collide.
-- **Read-only.** The server cannot modify docs or trigger a refresh; syncing is a separate CLI step.
+- **Read-only.** The MCP server cannot modify docs or trigger a refresh; syncing is a separate step (CLI, schedule or the web manager).
 - **Unofficial.** Not affiliated with or endorsed by Roku. Roku's documentation remains subject to Roku's terms. The mirror is for personal local use, so don't redistribute it.
 
 ## Goals
@@ -218,7 +245,7 @@ They check the tool contract, index size, mirror freshness (fails if older than 
 - Reliable, always-available Roku reference for AI-assisted channel development.
 - Stay complete: every page in the site nav indexed, enforced by the test suite.
 - Stay fresh: cheap incremental refreshes that can run unattended.
-- Stay small and dependency-light (`mcp`, `httpx`, and the standard library).
+- Stay small and dependency-light. The MCP server and crawler need only `mcp` and `httpx`; the web manager adds `fastapi`, `uvicorn`, `jinja2` and `markdown-it-py`.
 
 Possible future work:
 

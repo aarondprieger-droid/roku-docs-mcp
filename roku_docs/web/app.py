@@ -12,7 +12,6 @@ from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
 from markupsafe import Markup, escape
 
-from .. import config as C
 from .. import core
 from . import mcpreg, scheduler
 from .jobs import KINDS, Busy, manager
