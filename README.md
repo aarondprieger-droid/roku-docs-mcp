@@ -21,7 +21,26 @@ It mirrors the docs as markdown, indexes them in a local SQLite FTS5 database, a
 
 ## Installation
 
-Requires Python 3.10+ (Windows is the primary target; the code itself is cross-platform apart from `refresh.cmd`).
+Requires Python 3.10+. Windows, macOS and Linux are supported.
+
+### macOS / Linux
+
+```bash
+git clone <this repo>
+cd roku-docs-mcp
+./setup.sh            # creates .venv, installs deps, builds the mirror and index
+# or: ./setup.sh --no-sync   to skip the (slow) first crawl and run `make sync` later
+```
+
+A `Makefile` wraps the common tasks: `make setup`, `make sync`, `make reindex`, `make test`, `make run`. Set `PYTHON=/path/to/python3` if the default interpreter is older than 3.10 (on macOS, `brew install python`).
+
+Register with Claude Code:
+
+```bash
+claude mcp add roku-docs -- "$PWD/run-server.sh"
+```
+
+### Windows
 
 ```powershell
 git clone <this repo>
@@ -38,13 +57,13 @@ Build the mirror and index. The crawled pages and the index are not committed, s
 
 The first run fetches every page at roughly one request per second, so expect it to take a while. Later runs are incremental.
 
-### Register with Claude Code
+#### Register with Claude Code (Windows)
 
 ```powershell
 claude mcp add roku-docs -- C:\path\to\roku-docs-mcp\.venv\Scripts\python.exe -m roku_docs.server
 ```
 
-For other MCP clients, use the same command (`python -m roku_docs.server`) with the repo folder as the working directory, or set `PYTHONPATH` to it.
+For other MCP clients, use the same command (`python -m roku_docs.server`, or `run-server.sh` on macOS/Linux) with the repo folder as the working directory, or set `PYTHONPATH` to it.
 
 ## Usage
 
@@ -62,6 +81,8 @@ You can also call tools directly from any MCP client: `search_docs`, then `get_d
 .venv\Scripts\python.exe -m roku_docs.sync [--full] [--limit N] [--index-only]
 ```
 
+On macOS/Linux, use `.venv/bin/python` in place of `.venv\Scripts\python.exe`.
+
 | Flag | Effect |
 | --- | --- |
 | *(none)* | Incremental crawl (uses ETags and content hashes), then rebuild the index. |
@@ -69,7 +90,13 @@ You can also call tools directly from any MCP client: `search_docs`, then `get_d
 | `--limit N` | Fetch at most N pages (for testing). |
 | `--index-only` | Skip the crawl and rebuild the index from `data/pages/`. |
 
-[refresh.cmd](refresh.cmd) runs an incremental sync and appends output to `data/sync.log`. It is suitable for Windows Task Scheduler.
+[refresh.cmd](refresh.cmd) runs an incremental sync and appends output to `data/sync.log`. It is suitable for Windows Task Scheduler. On macOS/Linux, [refresh.sh](refresh.sh) does the same; schedule it with cron, e.g. weekly on Mondays at 03:00:
+
+```cron
+0 3 * * 1 /path/to/roku-docs-mcp/refresh.sh
+```
+
+On macOS, a launchd agent works too, but cron is still available and simpler.
 
 ### Tests
 
@@ -78,6 +105,8 @@ The health tests start the real server over stdio and exercise every tool. They 
 ```powershell
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
+
+On macOS/Linux: `make test`.
 
 They check the tool contract, index size, mirror freshness (fails if older than 60 days), search and `get_doc` behavior, and that every page in the site's sidebar nav is indexed.
 
@@ -115,7 +144,6 @@ They check the tool contract, index size, mirror freshness (fails if older than 
 
 Possible future work:
 
-- Cross-platform refresh script and scheduler instructions.
 - Better ranking and result grouping by section.
 - Optional semantic search alongside FTS.
 - Extra tools such as `get_related_docs` using the crawled link graph.
