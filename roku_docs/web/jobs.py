@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime
 
 from .. import config as C
+from .. import lock
 
 HISTORY = C.DATA / "jobs.json"
 LOGS = C.DATA / "joblogs"
@@ -89,6 +90,9 @@ class Manager:
         with self._lock:
             if self.current and self.current.running:
                 raise Busy("A sync job is already running.")
+            h = lock.holder()
+            if h:
+                raise Busy(f"A sync is already running outside this page (pid {h['pid']}, started {h['started']}).")
             job = Job(kind)
             env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
             job.proc = subprocess.Popen(

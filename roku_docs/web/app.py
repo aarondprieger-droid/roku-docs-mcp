@@ -14,6 +14,7 @@ from markupsafe import Markup, escape
 
 from .. import config as C
 from .. import core
+from . import scheduler
 from .jobs import KINDS, Busy, manager
 
 HERE = Path(__file__).parent
@@ -200,3 +201,47 @@ async def sync_stream(job_id: str):
             await asyncio.sleep(0.4)
 
     return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+
+# ---- Schedule ---------------------------------------------------------
+def _sched_view(request: Request, notice: str = "", ok: bool = True):
+    return page(request, "_schedule_panel.html", i=scheduler.info(), days=scheduler.DAYS,
+                notice=notice, ok=ok, win=scheduler.WIN)
+
+
+@app.get("/schedule", response_class=HTMLResponse)
+def schedule_page(request: Request):
+    return page(request, "schedule.html", active="schedule")
+
+
+@app.get("/schedule/panel", response_class=HTMLResponse)
+def schedule_panel(request: Request):
+    return _sched_view(request)
+
+
+@app.get("/schedule/summary", response_class=HTMLResponse)
+def schedule_summary(request: Request):
+    return page(request, "_schedule_summary.html", i=scheduler.info())
+
+
+def _sched_action(request: Request, fn, *args):
+    try:
+        return _sched_view(request, fn(*args))
+    except scheduler.ScheduleError as e:
+        return _sched_view(request, str(e), ok=False)
+
+
+@app.post("/schedule/set", response_class=HTMLResponse, dependencies=[Depends(require_token)])
+async def schedule_set(request: Request):
+    f = await request.form()
+    return _sched_action(request, scheduler.install, f.get("day", ""), f.get("time", ""))
+
+
+@app.post("/schedule/remove", response_class=HTMLResponse, dependencies=[Depends(require_token)])
+def schedule_remove(request: Request):
+    return _sched_action(request, scheduler.remove)
+
+
+@app.post("/schedule/run", response_class=HTMLResponse, dependencies=[Depends(require_token)])
+def schedule_run(request: Request):
+    return _sched_action(request, scheduler.run_now)

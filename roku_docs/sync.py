@@ -4,6 +4,7 @@ import sys
 import time
 
 from . import crawler, indexer
+from .lock import SyncBusy, acquire
 
 
 def main():
@@ -12,6 +13,15 @@ def main():
     ap.add_argument("--limit", type=int, help="max pages to fetch (testing)")
     ap.add_argument("--index-only", action="store_true")
     a = ap.parse_args()
+    try:
+        with acquire():
+            run(a)
+    except SyncBusy as e:
+        print(e, file=sys.stderr)
+        sys.exit(2)
+
+
+def run(a):
     t = time.time()
     stats = {}
     if not a.index_only:

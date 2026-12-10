@@ -1,0 +1,2 @@
+<div class="card"><div class="n small">{% if i.installed %}{{ i.day }} {{ i.time }}{% else %}Not scheduled{% endif %}</div>
+<div>{% if i.next %}next run {{ i.next.replace("T", " ") }}{% else %}<a href="/schedule">scheduled sync</a>{% endif %}</div></div>

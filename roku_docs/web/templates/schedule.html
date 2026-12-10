@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Schedule</h1>
+<p class="muted">A weekly incremental sync that runs without this app being open.</p>
+<div id="sched" hx-get="/schedule/panel" hx-trigger="load" hx-swap="innerHTML"><p class="muted">Checking the scheduler…</p></div>
+{% endblock %}

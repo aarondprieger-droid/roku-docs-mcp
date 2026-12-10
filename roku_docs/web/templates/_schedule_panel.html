@@ -1,0 +1,24 @@
+{% if notice %}<p class="{{ 'ok' if ok else 'warn' }}">{{ notice }}</p>{% endif %}
+{% if i.error %}<p class="warn">Could not read the scheduler: {{ i.error }}</p>{% endif %}
+{% if not i.venv_ok %}<p class="warn">No <code>.venv</code> found; run setup before scheduling.</p>{% endif %}
+<div class="card wide">
+  <div class="muted">{{ i.platform }}</div>
+  {% if i.installed %}
+    <div class="n small">Every {{ i.day }} at {{ i.time }}</div>
+    <div>State: {{ i.state }}
+    {% if i.next %} · next run {{ i.next.replace("T", " ") }}{% endif %}
+    {% if i.last %} · last run {{ i.last.replace("T", " ") }} ({{ "ok" if i.result == 0 else "result " ~ i.result }}){% endif %}</div>
+  {% else %}<div class="n small">Not scheduled</div>{% endif %}
+</div>
+<form id="sched-form" class="tool" hx-post="/schedule/set" hx-target="#sched" hx-swap="innerHTML">
+  <h3>{{ "Change schedule" if i.installed else "Create schedule" }}</h3>
+  <label>Day <select name="day">{% for d in days %}<option {{ "selected" if d == (i.day or "Sunday") }}>{{ d }}</option>{% endfor %}</select></label>
+  <label>Time <input name="time" type="time" value="{{ i.time or '03:00' }}" required {% if not win %}step="3600"{% endif %}></label>
+  {% if not win %}<span class="muted">cron runs at the top of the hour.</span>{% endif %}
+  <button>{{ "Update" if i.installed else "Create" }}</button>
+</form>
+<div class="actions">
+  {% if i.installed and win %}<button hx-post="/schedule/run" hx-target="#sched" hx-swap="innerHTML">Run scheduled task now</button>{% endif %}
+  {% if i.installed %}<button class="danger" hx-post="/schedule/remove" hx-target="#sched" hx-swap="innerHTML" hx-confirm="Remove the scheduled sync?">Remove schedule</button>{% endif %}
+</div>
+<p class="muted">Scheduled runs use the same lock as the Sync page, so they can't overlap. Output is appended to <code>data/sync.log</code>.</p>
