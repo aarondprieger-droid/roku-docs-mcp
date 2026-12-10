@@ -52,8 +52,14 @@ def render_md(body: str) -> Markup:
 
 
 def snippet(s: str) -> Markup:
-    """Escape, then turn the [[ ]] match markers into <mark>."""
-    return Markup(str(escape(s)).replace("[[", "<mark>").replace("]]", "</mark>"))
+    """Plain-text a markdown snippet for display, then turn the match markers into <mark>."""
+    s = re.sub(r"\[([^\]\n]*)\]\([^)\s]*\)?", r"\1", s)      # [text](url) -> text (also a cut-off tail)
+    s = re.sub(r"https?://\S+", "", s)
+    s = re.sub(r"(^|\s)#{1,6}\s+", r"\1", s)                     # heading marks
+    s = re.sub(r"\|[\s:\-|]{3,}\|?", " ", s)                      # table separator rows
+    s = re.sub(r"[|*`]+", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return Markup(str(escape(s)).replace("\x02", "<mark>").replace("\x03", "</mark>"))
 
 
 templates.env.filters["snippet"] = snippet

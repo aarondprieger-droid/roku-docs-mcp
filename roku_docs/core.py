@@ -30,7 +30,7 @@ def _fts_query(q: str, op: str) -> str:
     return f" {op} ".join(f'"{t}"*' for t in re.findall(r"[\w.]+", q))
 
 
-def search(query: str, limit: int = 20, marks: tuple[str, str] = ("[[", "]]")) -> list[dict]:
+def search(query: str, limit: int = 20, marks: tuple[str, str] = ("\x02", "\x03")) -> list[dict]:
     con = db()
     try:
         for op in ("AND", "OR"):

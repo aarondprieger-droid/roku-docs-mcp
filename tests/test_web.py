@@ -5,7 +5,7 @@ from roku_docs import config as C
 
 try:
     from fastapi.testclient import TestClient
-    from roku_docs.web.app import TOKEN, app, render_md
+    from roku_docs.web.app import TOKEN, app, render_md, snippet
 except ImportError:  # web deps not installed
     app = None
 
@@ -43,3 +43,12 @@ class WebTests(unittest.TestCase):
         self.assertIn('href="/doc/roarray#a"', h)
         self.assertIn("&lt;b&gt;", h)
         self.assertIn('target="_blank"', h)
+
+    def test_snippet_is_plain_text_with_marks(self):
+        raw = "# \x02roUrlTransfer\x03 Transfers <b>x</b> see [the docs](https://developer.roku.com/dev/docs/a) | :--- | **bold** [cut](https://dev"
+        h = str(snippet(raw))
+        self.assertIn("<mark>roUrlTransfer</mark>", h)
+        self.assertIn("&lt;b&gt;", h)
+        for junk in ("](", "http", "# ", "|", "**", ":---"):
+            self.assertNotIn(junk, h)
+        self.assertIn("the docs", h)

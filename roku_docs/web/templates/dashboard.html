@@ -5,11 +5,11 @@
   <div class="card"><div class="n">{{ s.indexed }}</div><div>pages indexed</div></div>
   <div class="card"><div class="n">{{ s.pages_on_disk }}</div><div>pages on disk</div></div>
   <div class="card"><div class="n">{{ (s.index_bytes / 1048576) | round(1) }} MB</div><div>index size</div></div>
-  <div class="card"><div class="n small">{{ s.last_fetch or "never" }}</div><div>last fetch</div></div>
+  <div class="card"><div class="n small">{{ s.last_fetch.replace("T", " ")[:16] if s.last_fetch else "never" }}</div><div>last fetch</div></div>
   <div hx-get="/schedule/summary" hx-trigger="load" hx-swap="outerHTML"><div class="card muted">schedule…</div></div>
 </div>
 {% if not s.index_ok %}<p class="warn">No index yet. Run a sync to build one.</p>
 {% elif s.indexed != s.pages_on_disk %}<p class="warn">Index ({{ s.indexed }}) and pages on disk ({{ s.pages_on_disk }}) differ: a reindex may be needed.</p>{% endif %}
 {% if s.last_sync_line %}<p class="muted">Last sync log line: <code>{{ s.last_sync_line }}</code></p>{% endif %}
-<p class="muted"><a href="/sync">Sync</a> and <a href="/schedule">Schedule</a> are available. MCP registration controls arrive in a later phase.</p>
+<p class="muted"><a href="/sync">Sync</a>, <a href="/schedule">Schedule</a> and <a href="/connect">Connect</a> manage syncing, scheduling and Claude registration.</p>
 {% endblock %}
