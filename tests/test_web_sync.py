@@ -1,4 +1,5 @@
 r"""Tests for the web UI sync job runner and its security checks. Never runs a real sync."""
+import json
 import sys
 import tempfile
 import time
@@ -63,6 +64,43 @@ class SyncJobTests(unittest.TestCase):
             wait(self.m)
         self.assertEqual(self.m.last.code, 1)
 
+    def test_start_failure_is_a_message_not_a_crash(self):
+        with mock.patch.object(jobs, "CMD", ["definitely-not-a-real-program-xyz"]):
+            with self.assertRaises(jobs.JobError):
+                self.m.start("incremental")
+        self.assertIsNone(self.m.current)
+        self.assertEqual(self.m.history(), [])
+
+    def test_recover_adopts_a_running_job_after_restart(self):
+        with self.fake("import time; print('crawling...', flush=True); time.sleep(1.5); print('indexed 2 pages'); print('done in 2s')"):
+            job = self.m.start("incremental")
+            time.sleep(0.5)
+            m2 = jobs.Manager()  # a "restarted" web app: fresh manager, same files
+            with mock.patch.object(jobs.lock, "holder", return_value={"pid": job.pid, "started": "x"}):
+                m2.recover()
+            self.assertIsNotNone(m2.current)
+            self.assertEqual(m2.current.id, job.id)
+            wait(m2)
+            wait(self.m)
+        self.assertIn("indexed 2 pages", m2.last.lines)
+        self.assertEqual(m2.last.code, 0)  # inferred from the log ("done in")
+
+    def test_recover_closes_out_dead_job(self):
+        with self.fake("import time; time.sleep(30)"):
+            self.m.start("incremental")
+            self.m.cancel()
+            wait(self.m)
+        # simulate an app that died before recording the end
+        h = self.m.history()
+        h[0].update(ended=None, code=None, cancelled=False)
+        jobs.HISTORY.write_text(json.dumps(h))
+        m2 = jobs.Manager()
+        m2.recover()
+        self.assertIsNone(m2.current)
+        rec = m2.history()[0]
+        self.assertIsNotNone(rec["ended"])
+        self.assertIn("interrupted", rec["summary"])
+
     def test_unknown_kind(self):
         with self.assertRaises(ValueError):
             self.m.start("rm -rf")
@@ -71,7 +109,7 @@ class SyncJobTests(unittest.TestCase):
 @unittest.skipIf(A is None, "web deps missing")
 class SecurityTests(unittest.TestCase):
     def setUp(self):
-        self.c = TestClient(A.app)
+        self.c = TestClient(A.app, base_url="http://127.0.0.1:8787")
 
     def test_post_requires_token(self):
         self.assertEqual(self.c.post("/sync/start/reindex").status_code, 403)

@@ -3,6 +3,7 @@ import asyncio
 import json
 import re
 import secrets
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -14,10 +15,16 @@ from markupsafe import Markup, escape
 
 from .. import core
 from . import mcpreg, scheduler
-from .jobs import KINDS, Busy, manager
+from .jobs import KINDS, JobError, manager
 
 HERE = Path(__file__).parent
-app = FastAPI(title="Roku Docs MCP Manager", docs_url=None, redoc_url=None)
+@asynccontextmanager
+async def lifespan(_):
+    manager.recover()  # re-adopt a sync that was running when this app last stopped
+    yield
+
+
+app = FastAPI(title="Roku Docs MCP Manager", docs_url=None, redoc_url=None, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 
@@ -61,7 +68,7 @@ templates.env.globals["TOKEN"] = TOKEN
 async def _local_host_only(request: Request, call_next):
     """Reject non-local Host headers (DNS rebinding) before anything runs."""
     host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]")
-    if host not in ("127.0.0.1", "localhost", "::1", "testserver"):
+    if host not in ("127.0.0.1", "localhost", "::1"):
         return JSONResponse({"error": "bad host"}, status_code=403)
     return await call_next(request)
 
@@ -121,7 +128,7 @@ def playground(request: Request):
     return page(request, "playground.html", tools=TOOLS, active="playground")
 
 
-@app.post("/playground/{tool}", response_class=HTMLResponse)
+@app.post("/playground/{tool}", response_class=HTMLResponse, dependencies=[Depends(require_token)])
 async def run_tool(request: Request, tool: str):
     if tool not in TOOLS:
         raise HTTPException(404)
@@ -163,7 +170,7 @@ def sync_start(request: Request, kind: str):
     try:
         manager.start(kind)
         return _job_view(request)
-    except Busy as e:
+    except JobError as e:
         return _job_view(request, str(e))
 
 

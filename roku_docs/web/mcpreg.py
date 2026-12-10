@@ -101,19 +101,36 @@ def code_status() -> dict:
     return out
 
 
+def _code_add(command: str, args: list[str], env: dict, scope: str = "user"):
+    cmd = ["mcp", "add", NAME, "--scope", scope]
+    for k, v in env.items():
+        cmd += ["-e", f"{k}={v}"]
+    r = _cli(*cmd, "--", command, *args)
+    if r.returncode != 0:
+        raise RegError((r.stderr or r.stdout).strip() or f"claude mcp add exited {r.returncode}")
+
+
 def code_register() -> str:
     st = code_status()
     if not st["available"]:
         raise RegError("The `claude` CLI was not found on PATH.")
-    if st["registered"]:
+    old = st.get("detail") if st["registered"] else None
+    if old:
         code_remove()
     s = server_spec()
-    cmd = ["mcp", "add", NAME, "--scope", "user"]
-    for k, v in s["env"].items():
-        cmd += ["-e", f"{k}={v}"]
-    r = _cli(*cmd, "--", s["command"], *s["args"])
-    if r.returncode != 0:
-        raise RegError((r.stderr or r.stdout).strip())
+    try:
+        _code_add(s["command"], s["args"], s["env"])
+    except RegError as e:
+        if old and old.get("command"):  # put the previous registration back rather than leave none
+            try:
+                _code_add(old["command"], old.get("args") or [], old.get("env") or {}, old.get("scope_flag") or "user")
+                raise RegError(f"{e} (the previous registration was restored)")
+            except RegError as e2:
+                if "previous registration was restored" in str(e2):
+                    raise
+                raise RegError(f"{e}. Restoring the previous registration also failed ({e2}); "
+                               f"re-add it manually with: {code_add_command()}")
+        raise
     return "Registered with Claude Code (user scope). Restart open Claude Code sessions to pick it up."
 
 

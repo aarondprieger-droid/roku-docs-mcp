@@ -94,8 +94,33 @@ class ConnectTests(unittest.TestCase):
         self.assertIn("--", add)
         self.assertEqual(add[add.index("--") + 1], M.server_spec()["command"])
 
+    def test_failed_add_restores_previous_registration(self):
+        calls = []
+
+        def fake(*a, **k):
+            calls.append(a)
+            if a[:2] == ("mcp", "get"):
+                return cp(0, GET_OUT)
+            if a[:2] == ("mcp", "add") and len(calls) < 5:  # first add (new spec) fails
+                return cp(1, "", "boom")
+            return cp(0)
+        with mock.patch.object(M, "_claude", return_value="claude"), mock.patch.object(M, "_cli", side_effect=fake):
+            with self.assertRaises(M.RegError) as cm:
+                M.code_register()
+        self.assertIn("restored", str(cm.exception))
+        adds = [c for c in calls if c[:2] == ("mcp", "add")]
+        self.assertEqual(len(adds), 2)
+        self.assertEqual(adds[1][adds[1].index("--") + 1], "C:\\x\\python.exe")  # old command re-added
+
+    def test_failed_add_with_no_previous_registration_just_raises(self):
+        def fake(*a, **k):
+            return cp(1, "", "No MCP server") if a[:2] == ("mcp", "get") else cp(1, "", "boom")
+        with mock.patch.object(M, "_claude", return_value="claude"), mock.patch.object(M, "_cli", side_effect=fake):
+            with self.assertRaisesRegex(M.RegError, "boom"):
+                M.code_register()
+
     def test_routes_need_token(self):
-        c = TestClient(A.app)
+        c = TestClient(A.app, base_url="http://127.0.0.1:8787")
         for a in ("code-register", "desktop-register", "desktop-remove", "code-remove", "test"):
             self.assertEqual(c.post(f"/connect/{a}").status_code, 403, a)
         self.assertEqual(c.post("/connect/bogus", headers={"x-token": A.TOKEN}).status_code, 404)

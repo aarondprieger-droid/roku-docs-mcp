@@ -210,6 +210,7 @@ On macOS/Linux: `make web` or `./run-web.sh`. It opens http://127.0.0.1:8787/ (u
 Notes:
 
 - **Local only.** It binds to `127.0.0.1`, rejects other `Host` headers, and requires a per-launch token on every action that changes something, so a web page in your browser can't trigger syncs or edit your config.
+- **Syncs survive a restart.** A sync writes straight to its log file, so closing or restarting the web app doesn't interrupt it; the app re-attaches to a running sync on startup and finishes recording its result.
 - **One sync at a time.** `data/sync.lock` is shared by the CLI, the scheduled task and the web UI. A second sync exits with code 2 and says which process holds the lock; a lock left by a crashed run is cleared automatically.
 - **Claude Desktop edits** keep your other settings and save a timestamped `.bak-` copy of the config first. The Microsoft Store build of Claude Desktop keeps its config under `%LOCALAPPDATA%\Packages\Claude_*`; the page finds it. Fully restart Desktop afterwards.
 - **cron runs on the hour.** On macOS/Linux the schedule time is rounded to a whole hour, matching `schedule.sh`.

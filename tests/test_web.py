@@ -5,7 +5,7 @@ from roku_docs import config as C
 
 try:
     from fastapi.testclient import TestClient
-    from roku_docs.web.app import app, render_md
+    from roku_docs.web.app import TOKEN, app, render_md
 except ImportError:  # web deps not installed
     app = None
 
@@ -14,7 +14,7 @@ except ImportError:  # web deps not installed
 class WebTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.c = TestClient(app)
+        cls.c = TestClient(app, base_url="http://127.0.0.1:8787")
 
     def test_pages_render(self):
         for u in ("/", "/browse", "/playground", "/search?q=roarray"):
@@ -33,9 +33,10 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.c.get("/doc/does-not-exist").status_code, 404)
 
     def test_playground_matches_mcp_output(self):
-        r = self.c.post("/playground/docs_status")
+        r = self.c.post("/playground/docs_status", headers={"x-token": TOKEN})
         self.assertIn("pages indexed", r.text)
-        self.assertEqual(self.c.post("/playground/rm_rf").status_code, 404)
+        self.assertEqual(self.c.post("/playground/rm_rf", headers={"x-token": TOKEN}).status_code, 404)
+        self.assertEqual(self.c.post("/playground/docs_status").status_code, 403)
 
     def test_markdown_links_rewritten_and_html_escaped(self):
         h = str(render_md("[x](https://developer.roku.com/dev/docs/roarray.md#a) <b>raw</b> [y](https://e.com)"))

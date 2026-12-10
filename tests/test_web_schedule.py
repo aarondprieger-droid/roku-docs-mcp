@@ -51,7 +51,7 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual((i["day"], i["time"]), ("Sunday", "03:00"))
 
     def test_routes_need_token_and_surface_errors(self):
-        c = TestClient(A.app)
+        c = TestClient(A.app, base_url="http://127.0.0.1:8787")
         self.assertEqual(c.post("/schedule/set", data={"day": "Monday", "time": "04:00"}).status_code, 403)
         self.assertEqual(c.post("/schedule/remove").status_code, 403)
         with mock.patch.object(S, "info", return_value={"installed": False, "platform": "x", "venv_ok": True}):
