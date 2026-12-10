@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+.vscode/
+sync.log
+data/index.db
+data/pages/
+data/*.log

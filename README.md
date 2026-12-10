@@ -1,0 +1,121 @@
+# roku-docs-mcp
+
+A local [MCP](https://modelcontextprotocol.io) server that gives AI assistants (Claude Code, Claude Desktop, etc.) fast, offline, full-text search over the [Roku developer documentation](https://developer.roku.com/docs/features-overview).
+
+It mirrors the docs as markdown, indexes them in a local SQLite FTS5 database, and serves them over stdio. Assistants get accurate answers about SceneGraph nodes, BrightScript components, ECP, certification, and more, without guessing from memory or scraping the website on every question.
+
+## Purpose
+
+- Ground Roku development work in the current official docs instead of model recall.
+- Keep lookups quick and cheap: queries hit a local index, not the network.
+- Return source URLs and section breadcrumbs so answers can be verified.
+
+## Tools
+
+| Tool | Description |
+| --- | --- |
+| `search_docs(query, limit=8)` | Full-text search, ranked by BM25 with title boosted. Tries an AND match first and falls back to OR. Returns slug, title, URL and a snippet per hit. |
+| `get_doc(slug, max_chars=30000)` | Full markdown of one page. Accepts a slug (`roarray`), a full URL, or a legacy nested path, case-insensitively. Includes the nav section (e.g. `BrightScript > Components`), source URL and last-updated date. |
+| `list_docs(prefix="", limit=200)` | List slugs and titles, optionally filtered by slug prefix (e.g. `ro`). |
+| `docs_status()` | Number of indexed pages and when the mirror was last fetched. |
+
+## Installation
+
+Requires Python 3.10+ (Windows is the primary target; the code itself is cross-platform apart from `refresh.cmd`).
+
+```powershell
+git clone <this repo>
+cd roku-docs-mcp
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Build the mirror and index. The crawled pages and the index are not committed, so this is required once:
+
+```powershell
+.venv\Scripts\python.exe -m roku_docs.sync
+```
+
+The first run fetches every page at roughly one request per second, so expect it to take a while. Later runs are incremental.
+
+### Register with Claude Code
+
+```powershell
+claude mcp add roku-docs -- C:\path\to\roku-docs-mcp\.venv\Scripts\python.exe -m roku_docs.server
+```
+
+For other MCP clients, use the same command (`python -m roku_docs.server`) with the repo folder as the working directory, or set `PYTHONPATH` to it.
+
+## Usage
+
+Once registered, just ask the assistant Roku questions. It will call the tools itself. Examples:
+
+- "What fields does the `Label` node support?"
+- "How do I use `roUrlTransfer` for an HTTPS POST?"
+- "Search the docs for ECP key press commands."
+
+You can also call tools directly from any MCP client: `search_docs`, then `get_doc` on a slug from the results.
+
+### Refreshing the mirror
+
+```powershell
+.venv\Scripts\python.exe -m roku_docs.sync [--full] [--limit N] [--index-only]
+```
+
+| Flag | Effect |
+| --- | --- |
+| *(none)* | Incremental crawl (uses ETags and content hashes), then rebuild the index. |
+| `--full` | Ignore the manifest and refetch everything. |
+| `--limit N` | Fetch at most N pages (for testing). |
+| `--index-only` | Skip the crawl and rebuild the index from `data/pages/`. |
+
+[refresh.cmd](refresh.cmd) runs an incremental sync and appends output to `data/sync.log`. It is suitable for Windows Task Scheduler.
+
+### Tests
+
+The health tests start the real server over stdio and exercise every tool. They are read-only and never crawl.
+
+```powershell
+.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+They check the tool contract, index size, mirror freshness (fails if older than 60 days), search and `get_doc` behavior, and that every page in the site's sidebar nav is indexed.
+
+## How it works
+
+1. **Seed**: read the sidebar nav from a docs page (the authoritative page list), plus the sitemap and any previously known pages.
+2. **Crawl**: fetch each page as raw markdown (`/dev/docs/<slug>.md`), following links to discover more. Pages are saved to `data/pages/`; `data/manifest.json` tracks hashes, ETags and links.
+3. **Index**: build a SQLite FTS5 database at `data/index.db`.
+4. **Serve**: the MCP server opens the index read-only and answers tool calls.
+
+| Path | Purpose | Committed |
+| --- | --- | --- |
+| `roku_docs/` | Crawler, indexer, sync CLI, MCP server | yes |
+| `data/manifest.json`, `nav.json`, `gone.json` | Crawl state, site nav tree, known-404 pages | yes |
+| `data/pages/`, `data/index.db` | Mirrored markdown and search index | no (rebuilt by sync) |
+
+## Limits
+
+- **Local snapshot, not live.** Answers are only as current as the last sync. Run `docs_status` to check, and refresh periodically.
+- **Developer docs only.** Only pages under `developer.roku.com/dev/docs/` are mirrored. Forums, blog posts, sample repos and non-English locales are not.
+- **Depends on site behavior.** The crawler relies on the site serving markdown via a `.md` suffix and on the sidebar's HTML structure. A site redesign can break it. Nav pages that return 404 are tracked in `data/gone.json`.
+- **Slow, polite crawling.** About 1 request per second with exponential backoff on rate limiting, so a full crawl is slow by design.
+- **Keyword search, not semantic.** FTS5 matches terms (with prefix matching), not meaning. Use exact API or node names for best results.
+- **Output truncation.** `get_doc` truncates at 30,000 characters by default; pass a larger `max_chars` for long pages.
+- **Flat slugs.** Pages are keyed by their final path segment, lowercased. Two pages sharing a final segment would collide.
+- **Read-only.** The server cannot modify docs or trigger a refresh; syncing is a separate CLI step.
+- **Unofficial.** Not affiliated with or endorsed by Roku. Roku's documentation remains subject to Roku's terms. The mirror is for personal local use, so don't redistribute it.
+
+## Goals
+
+- Reliable, always-available Roku reference for AI-assisted channel development.
+- Stay complete: every page in the site nav indexed, enforced by the test suite.
+- Stay fresh: cheap incremental refreshes that can run unattended.
+- Stay small and dependency-light (`mcp`, `httpx`, and the standard library).
+
+Possible future work:
+
+- Cross-platform refresh script and scheduler instructions.
+- Better ranking and result grouping by section.
+- Optional semantic search alongside FTS.
+- Extra tools such as `get_related_docs` using the crawled link graph.
