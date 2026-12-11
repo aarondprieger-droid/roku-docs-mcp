@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>{{ d.title }} <span class="muted">what changed</span></h1>
+{% if not lines %}<p class="muted">No previous version is stored for this page.</p>
+{% else %}
+<p class="muted">Changed by the sync of {{ changed.at.replace("T", " ")[:16] }}. Showing the previous version against the current one.</p>
+<pre class="out diff">{% for kind, text in lines %}<span class="d{{ {"+":"add","-":"del","@":"hunk"}.get(kind, "ctx") }}">{{ kind if kind in "+-" else " " }} {{ text }}</span>{% endfor %}</pre>{% endif %}
+<p><a href="/doc/{{ d.slug }}">&larr; Back to the page</a> &middot; <a href="/changes">All changes</a></p>
+{% endblock %}

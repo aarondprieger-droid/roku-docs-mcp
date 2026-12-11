@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Crawl health</h1>
+{% if c.ok %}<p class="ok">Complete: every page the site lists is indexed, and the index matches the files on disk.</p>
+{% else %}<p class="warn">The mirror is incomplete or out of step. See below; a sync (or reindex) usually fixes it.</p>{% endif %}
+<div class="cards">
+  {% for k, label in [("nav","in site nav"),("llms","in llms.txt"),("manifest","in manifest"),("on_disk","files on disk"),("indexed","indexed"),("gone","listed but 404")] %}
+  <div class="card"><div class="n">{{ c.counts[k] }}</div><div>{{ label }}</div></div>{% endfor %}
+</div>
+<p class="muted">Page age: newest {{ c.age.newest_days }} days, oldest {{ c.age.oldest_days }} days; {{ c.age.older_than_30d }} older than 30 days.</p>
+{% for key, title, hint in [
+  ("listed_not_indexed", "Listed by the site but not indexed", "These should be fetched by the next sync."),
+  ("disk_not_indexed", "On disk but not indexed", "Run a reindex."),
+  ("index_not_on_disk", "Indexed but missing on disk", "Run a full sync."),
+  ("indexed_not_listed", "Indexed but not in the nav or llms.txt", "Reachable only through links; usually fine."),
+  ("gone", "Listed by the site but served as 404", "Known dead entries; tracked so they do not count as missing.")] %}
+  {% if c[key] %}<details class="tool"><summary><strong>{{ title }}</strong> ({{ c[key] | length }}) <span class="muted">{{ hint }}</span></summary>
+    <ul>{% for s in c[key] %}<li>{% if key not in ("listed_not_indexed", "gone") %}<a href="/doc/{{ s }}">{{ s }}</a>{% else %}<a href="https://developer.roku.com/dev/docs/{{ s }}" target="_blank" rel="noopener noreferrer">{{ s }}</a>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+{% endfor %}
+{% endblock %}

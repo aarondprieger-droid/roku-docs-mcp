@@ -14,7 +14,9 @@ main{max-width:980px;margin:1.5rem auto;padding:0 1.5rem}
 input.big{width:100%;font-size:1.1rem;padding:.6rem .8rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
 .results{list-style:none;padding:0}.results li{padding:.7rem 0;border-bottom:1px solid var(--line)}
 .slug{color:var(--muted);font-size:.85em;margin-left:.5rem}.snip{color:var(--muted)}mark{background:#ffe08a;color:#000;border-radius:2px}
-.tree .node{padding:.1rem 0}.tree a.cat{font-weight:600}
+.tree .node{padding:.1rem 0}.tree .node[hidden]{display:none}
+.tree .tog,.tree .tog-spacer{display:inline-block;width:1.2rem;text-align:center}
+.tree .tog{background:none;border:0;padding:0;cursor:pointer;color:inherit;font-size:.8em}.tree a.cat{font-weight:600}
 .l1{margin-left:1.2rem}.l2{margin-left:2.4rem}.l3{margin-left:3.6rem}.l4{margin-left:4.8rem}.l5{margin-left:6rem}.l6{margin-left:7.2rem}
 .doc{overflow-wrap:anywhere}.doc pre,.out{background:var(--card);padding:.8rem;border-radius:6px;overflow:auto;white-space:pre-wrap}
 .doc table{border-collapse:collapse}.doc td,.doc th{border:1px solid var(--line);padding:.3rem .6rem}
@@ -28,3 +30,16 @@ select{padding:.3rem .5rem;border:1px solid var(--line);border-radius:6px;backgr
 .cards.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}.path{word-break:break-all;font-size:.85em}
 .htmx-indicator{opacity:0}.htmx-request .htmx-indicator,.htmx-request.htmx-indicator{opacity:1}
 .card h3,.tool h3{margin-top:0}
+.small{font-size:.85em}
+.banner{padding:.6rem .9rem;border-radius:6px;margin:0 0 .8rem}.banner.warn{background:#fff3cd;color:#664d03}.banner.error{background:#f8d7da;color:#58151c}.banner.info{background:#e2e3f3;color:#2b2d6e}
+.banner a{color:inherit;font-weight:600}
+.tag{font-size:.75em;padding:.1rem .45rem;border-radius:999px;background:var(--card);border:1px solid var(--line)}
+.st-ok{color:#198754}.st-failed,.st-incomplete,.st-interrupted{color:#b3261e}.st-stopped,.st-busy{color:var(--muted)}
+details.tool summary{cursor:pointer}details.tool ul{columns:2;padding-left:1.2rem}
+.diff{font:12.5px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap}.diff span{display:block}
+.dadd{background:#d1e7dd;color:#0a3622}.ddel{background:#f8d7da;color:#58151c}.dhunk{color:var(--muted);margin-top:.5rem}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:1.5rem}
+.btn{padding:.35rem .9rem;border-radius:6px;border:1px solid var(--line);text-decoration:none;color:var(--fg)}.btn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.bars{display:flex;gap:4px;align-items:flex-end;height:90px;margin:.5rem 0 1.2rem}.bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center}
+.bar span{display:block;background:var(--accent);border-radius:3px 3px 0 0;min-height:2px}.bar small{color:var(--muted);font-size:.7em}
+tr.bad td{background:rgba(179,38,30,.08)}nav{flex-wrap:wrap}

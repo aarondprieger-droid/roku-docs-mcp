@@ -35,7 +35,7 @@ async def _session_call(fn):
     params = StdioServerParameters(
         command=sys.executable,
         args=["-m", "roku_docs.server"],
-        env={"PYTHONPATH": str(ROOT)},
+        env={"PYTHONPATH": str(ROOT), "ROKU_DOCS_LOG": "0"},  # tests must not write to the real usage log
         cwd=str(ROOT),
     )
     async with stdio_client(params) as (r, w):

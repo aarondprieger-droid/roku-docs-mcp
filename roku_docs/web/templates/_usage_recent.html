@@ -1,0 +1,5 @@
+<table class="hist"><tr><th>When</th><th>Tool</th><th>Query</th><th>Hits</th><th>ms</th><th>Client</th></tr>
+{% for r in recent %}<tr class="{{ 'bad' if not r.ok }}"><td>{{ r.ts.replace("T", " ") }}</td><td>{{ r.tool }}</td>
+<td>{{ r.q or "" }}{% if r.error %} <span class="st-failed">{{ r.error }}</span>{% endif %}</td>
+<td class="{{ 'st-failed' if r.hits == 0 }}">{{ r.hits if r.hits is not none else "" }}</td><td>{{ r.ms }}</td><td class="muted">{{ r.client or "" }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">Nothing logged yet.</td></tr>{% endfor %}</table>

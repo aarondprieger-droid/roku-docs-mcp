@@ -2,9 +2,47 @@
 {% block body %}
 <h1>Browse</h1>
 <p class="muted">{{ nav | length }} entries from the site navigation.</p>
+<div class="actions">
+  <button type="button" id="expand-all">Expand all</button>
+  <button type="button" id="collapse-all">Collapse all</button>
+</div>
 <div class="tree">
 {% for n in nav %}
-  <div class="node l{{ [n.level, 6] | min }}"><a href="/doc/{{ n.slug }}"{% if n.has_children %} class="cat"{% endif %}>{{ n.label }}</a></div>
+  <div class="node l{{ [n.level, 6] | min }}" data-level="{{ n.level }}">{% if n.has_children %}<button type="button" class="tog" aria-expanded="true" title="Collapse / expand">▼</button>{% else %}<span class="tog-spacer"></span>{% endif %}<a href="/doc/{{ n.slug }}"{% if n.has_children %} class="cat"{% endif %}>{{ n.label }}</a></div>
 {% endfor %}
 </div>
+<script>
+(function () {
+  var tree = document.querySelector(".tree");
+  var nodes = Array.prototype.slice.call(tree.querySelectorAll(".node"));
+  function apply() {
+    var hideBelow = null; // level of the nearest collapsed ancestor
+    nodes.forEach(function (node) {
+      var lvl = +node.dataset.level;
+      if (hideBelow !== null && lvl > hideBelow) { node.hidden = true; return; }
+      hideBelow = null;
+      node.hidden = false;
+      var b = node.querySelector(".tog");
+      if (b && b.getAttribute("aria-expanded") === "false") hideBelow = lvl;
+    });
+  }
+  function setAll(open) {
+    tree.querySelectorAll(".tog").forEach(function (b) {
+      b.setAttribute("aria-expanded", open ? "true" : "false");
+      b.textContent = open ? "▼" : "►";
+    });
+    apply();
+  }
+  document.getElementById("expand-all").addEventListener("click", function () { setAll(true); });
+  document.getElementById("collapse-all").addEventListener("click", function () { setAll(false); });
+  tree.addEventListener("click", function (e) {
+    var b = e.target.closest(".tog");
+    if (!b) return;
+    var open = b.getAttribute("aria-expanded") === "true";
+    b.setAttribute("aria-expanded", open ? "false" : "true");
+    b.textContent = open ? "►" : "▼";
+    apply();
+  });
+})();
+</script>
 {% endblock %}

@@ -4,19 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Roku Docs MCP Manager{% endblock %}</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=2">
 <script src="/static/htmx.min.js" defer></script>
 </head>
 <body hx-headers='{"X-Token": "{{ TOKEN }}"}'>
 <header>
   <a class="brand" href="/">Roku Docs MCP</a>
   <nav>
-    {% for key, label in [("dashboard","Dashboard"),("search","Search"),("browse","Browse"),("sync","Sync"),("schedule","Schedule"),("connect","Connect"),("playground","Playground")] %}
+    {% for key, label in [("dashboard","Dashboard"),("search","Search"),("browse","Browse"),("sync","Sync"),("changes","Changes"),("health","Health"),("usage","Usage"),("schedule","Schedule"),("connect","Connect"),("playground","Playground")] %}
     <a href="{{ '/' if key == 'dashboard' else '/' ~ key }}" class="{{ 'on' if active == key }}">{{ label }}</a>
     {% endfor %}
   </nav>
   <form action="/search" class="quick"><input name="q" placeholder="Search docs…" aria-label="Search docs"></form>
 </header>
-<main>{% block body %}{% endblock %}</main>
+<main>
+{% for a in alerts() %}<div class="banner {{ a.level }}">{{ a.text }} {% if a.href %}<a href="{{ a.href }}">{{ a.label }}</a>{% endif %}</div>{% endfor %}
+{% block body %}{% endblock %}</main>
 </body>
 </html>

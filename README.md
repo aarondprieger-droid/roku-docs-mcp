@@ -188,7 +188,7 @@ On macOS/Linux: `make test`.
 
 They check the tool contract, index size, mirror freshness (fails if older than 60 days), search and `get_doc` behavior, and that every page in the site's sidebar nav is indexed.
 
-The web UI also has a browser smoke test (headless Chromium via Playwright, not part of `discover`): it clicks through every page, the live search, the Sync log stream and the Connect "Test the server" button, fails on any browser console error, and saves screenshots. It never registers, removes or reschedules anything.
+The web UI also has a browser smoke test (headless Chromium via Playwright, not part of `discover`): it clicks through every page, the live search, the Sync log stream, the history, changes, health and usage pages, and the Connect "Test the server" button, fails on any browser console error, and saves screenshots. It works on a scratch copy of `data/` seeded with demo history, so your real data, jobs and sync lock are never touched, and it never registers, removes or reschedules anything.
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -r requirements-dev.txt
@@ -208,9 +208,12 @@ On macOS/Linux: `make web` or `./run-web.sh`. It opens http://127.0.0.1:8787/ (u
 
 | Page | What it does |
 | --- | --- |
-| Dashboard | Pages indexed, index size, last fetch, next scheduled sync. |
-| Search / Browse | Live full-text search, the site's nav tree, and rendered doc pages. |
-| Sync | Incremental, full, or reindex-only runs with a live log and history of the last 50 jobs. |
+| Dashboard | Pages indexed, index size, last fetch, last sync result, next scheduled sync. Alerts appear as a banner on every page: mirror older than 10 days, last sync failed or incomplete, no schedule, or a failing scheduled task. |
+| Search / Browse | Live full-text search, the site's nav tree, and rendered doc pages (with a "changed" badge and diff when a sync replaced the page). |
+| Sync | Incremental, full, or reindex-only runs with a live log, a Stop button, and a history of every run, whether started from the web, the scheduler, or the command line. |
+| Changes | What each sync found different on developer.roku.com: new, updated and removed pages, with a diff against the previous version of updated pages. |
+| Health | Crawl completeness: indexed vs listed in the nav and llms.txt, known 404s, files vs index mismatches, and page age. |
+| Usage | What assistants ask the MCP server: call counts, top searches, searches that found nothing, docs requested that do not exist, slowest calls, and a live recent-calls feed. |
 | Schedule | Create, change, remove or run the weekly sync (Task Scheduler on Windows, cron elsewhere; it wraps `schedule.ps1` / `schedule.sh`). |
 | Connect | Register or remove `roku-docs` in Claude Code and Claude Desktop, flag stale registrations, and test that the server starts. |
 | Playground | Call the four MCP tools and see exactly what Claude receives. |
@@ -221,6 +224,11 @@ Notes:
 - **Syncs survive a restart.** A sync writes straight to its log file, so closing or restarting the web app doesn't interrupt it; the app re-attaches to a running sync on startup and finishes recording its result.
 - **One sync at a time.** `data/sync.lock` is shared by the CLI, the scheduled task and the web UI. A second sync exits with code 2 and says which process holds the lock; a lock left by a crashed run is cleared automatically.
 - **Claude Desktop edits** keep your other settings and save a timestamped `.bak-` copy of the config first. The Microsoft Store build of Claude Desktop keeps its config under `%LOCALAPPDATA%\Packages\Claude_*`; the page finds it. Fully restart Desktop afterwards.
+- **Run history.** `sync.py` itself appends one record per run to `data/runs.jsonl` (trigger, result, crawl stats, changed pages, last output lines), so scheduled and command-line runs show up too. The scheduled scripts set `ROKU_DOCS_TRIGGER=scheduled`. History starts from the first run after this feature.
+- **Usage log.** The MCP server records each tool call (tool, query, number of results, time, client name) in `data/usage.db` on this machine only, keeping 90 days. Pause or clear it on the Usage page, or set `ROKU_DOCS_LOG=0`. Calls made from the web Playground are never logged. Because every Claude session runs its own server process, a session only starts logging after it is restarted.
+- **Environment variables.** `ROKU_DOCS_DATA` (use another data folder), `ROKU_DOCS_LOG=0` (no usage log), `ROKU_DOCS_STALE_DAYS` (age that raises the stale-mirror alert, default 10).
+- **Slow lookups are cached.** The Schedule and Connect status checks (PowerShell, the `claude` CLI) are cached for 30 seconds and refreshed in the background, so switching tabs stays fast. Anything slower than 1 second is noted in `data/web.log`.
+- **Stop kills the whole sync.** On Windows the venv's `python.exe` starts the real interpreter as a child; Stop ends both.
 - **cron runs on the hour.** On macOS/Linux the schedule time is rounded to a whole hour, matching `schedule.sh`.
 
 ## How it works
@@ -235,7 +243,7 @@ Notes:
 | `roku_docs/` | Crawler, indexer, sync CLI, MCP server, web manager (`roku_docs/web/`) | yes |
 | `data/manifest.json`, `nav.json`, `gone.json` | Crawl state, site nav tree, known-404 pages | yes |
 | `data/pages/`, `data/index.db` | Mirrored markdown and search index | no (rebuilt by sync) |
-| `data/jobs.json`, `data/joblogs/`, `data/sync.lock` | Web UI job history and logs, sync lock | no |
+| `data/runs.jsonl`, `data/prev/`, `data/usage.db`, `data/jobs.json`, `data/joblogs/`, `data/sync.lock`, `data/web.log` | Run history, previous page versions for diffs, MCP usage log, web job logs, sync lock, slow-request log | no |
 
 ## Limits
 

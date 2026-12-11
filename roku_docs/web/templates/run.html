@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>{{ r.kind }} <span class="tag {{ r.trigger }}">{{ r.trigger }}</span> <span class="st-{{ r.status }}">{{ r.status }}</span></h1>
+<p class="muted">{{ r.started.replace("T", " ") }}{% if r.seconds is not none %} · took {{ r.seconds }}s{% endif %}{% if r.code is not none %} · exit {{ r.code }}{% endif %}</p>
+<p>{{ r | run_summary }}</p>
+{% if r.note %}<p class="warn">{{ r.note }}</p>{% endif %}
+{% if r.tail %}<h3>Last lines of output</h3><pre class="out log">{{ r.tail | join("\n") }}</pre>{% endif %}
+{% if has_log %}<p><a href="/sync/job/{{ r.job }}">Open the full live log</a></p>{% endif %}
+<p><a href="/sync">&larr; Back to sync</a></p>
+{% endblock %}

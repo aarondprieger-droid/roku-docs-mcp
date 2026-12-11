@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Changes</h1>
+<p class="muted">What each sync found different on developer.roku.com. Only runs that changed something are listed; history starts from when this feature was added.</p>
+{% if not runs %}<p class="muted">No changes recorded yet.</p>{% endif %}
+{% for r in runs %}
+<details class="tool" {% if loop.first %}open{% endif %}>
+  <summary><strong>{{ r.started.replace("T", " ")[:16] }}</strong> <span class="tag {{ r.trigger }}">{{ r.trigger }}</span>
+    {{ r.changes.counts.new }} new &middot; {{ r.changes.counts.updated }} updated &middot; {{ r.changes.counts.removed }} removed
+    <a class="small" href="/sync/run/{{ r.id }}">run details</a></summary>
+  {% for kind, label in [("new", "New pages"), ("updated", "Updated pages"), ("removed", "No longer listed")] %}
+    {% if r.changes[kind] %}<h4>{{ label }}</h4><ul>
+      {% for s in r.changes[kind] %}<li><a href="/doc/{{ s }}">{{ titles.get(s, s) }}</a> <span class="slug">{{ s }}</span>
+        {% if kind == "updated" and s in has_prev %}<a class="small" href="/doc/{{ s }}/diff">diff</a>{% endif %}</li>{% endfor %}
+    </ul>{% endif %}
+  {% endfor %}
+  {% if r.changes.truncated %}<p class="muted">List truncated; the counts above are exact.</p>{% endif %}
+</details>
+{% endfor %}
+{% endblock %}

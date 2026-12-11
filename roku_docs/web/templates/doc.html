@@ -2,6 +2,7 @@
 {% block title %}{{ d.title }}{% endblock %}
 {% block body %}
 <p class="muted">{{ d.section }}</p>
+{% if changed %}<p class="banner info">Changed by the sync of {{ changed.at.replace("T", " ")[:16] }}. <a href="/doc/{{ d.slug }}/diff">View what changed</a></p>{% endif %}
 <article class="doc">{{ html }}</article>
 <p class="muted">Source: <a href="{{ d.url }}" target="_blank" rel="noopener noreferrer">{{ d.url }}</a> · updated {{ d.updated_at }}</p>
 {% endblock %}

@@ -6,6 +6,8 @@
   <div class="card"><div class="n">{{ s.pages_on_disk }}</div><div>pages on disk</div></div>
   <div class="card"><div class="n">{{ (s.index_bytes / 1048576) | round(1) }} MB</div><div>index size</div></div>
   <div class="card"><div class="n small">{{ s.last_fetch.replace("T", " ")[:16] if s.last_fetch else "never" }}</div><div>last fetch</div></div>
+  <div class="card"><div class="n small st-{{ last_run.status if last_run else '' }}">{{ last_run.status if last_run else "no runs yet" }}</div>
+    <div>{% if last_run %}last sync {{ last_run.started.replace("T", " ")[:16] }} ({{ last_run.trigger }}){% else %}<a href="/sync">run a sync</a>{% endif %}</div></div>
   <div hx-get="/schedule/summary" hx-trigger="load" hx-swap="outerHTML"><div class="card muted">schedule…</div></div>
 </div>
 {% if not s.index_ok %}<p class="warn">No index yet. Run a sync to build one.</p>

@@ -22,3 +22,4 @@
   {% if i.installed %}<button class="danger" hx-post="/schedule/remove" hx-target="#sched" hx-swap="innerHTML" hx-confirm="Remove the scheduled sync?">Remove schedule</button>{% endif %}
 </div>
 <p class="muted">Scheduled runs use the same lock as the Sync page, so they can't overlap. Output is appended to <code>data/sync.log</code>.</p>
+<p class="muted small">Status checked {{ age | int }}s ago &middot; <a href="#" hx-get="/schedule/panel?refresh=1" hx-target="#sched" hx-swap="innerHTML">refresh</a></p>

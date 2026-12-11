@@ -1,5 +1,6 @@
 r"""Tests for the web UI sync job runner and its security checks. Never runs a real sync."""
 import json
+import subprocess
 import sys
 import tempfile
 import time
@@ -28,6 +29,8 @@ class SyncJobTests(unittest.TestCase):
             mock.patch.object(jobs, "HISTORY", tmp / "jobs.json"),
             mock.patch.object(jobs, "LOGS", tmp / "joblogs"),
             mock.patch.object(jobs.C, "DATA", tmp),
+            mock.patch.object(jobs.C, "RUNS", tmp / "runs.jsonl"),
+            mock.patch.object(jobs.lock, "LOCK", tmp / "sync.lock"),  # never read the real lock of a live sync
         ]
         for p in self.patches:
             p.start()
@@ -101,6 +104,73 @@ class SyncJobTests(unittest.TestCase):
         self.assertIsNotNone(rec["ended"])
         self.assertIn("interrupted", rec["summary"])
 
+    def test_stopped_job_is_recorded_in_the_ledger(self):
+        with self.fake("import time; time.sleep(30)"):
+            job = self.m.start("incremental")
+            self.m.cancel()
+            wait(self.m)
+        rec = next(r for r in jobs.runs.read() if r.get("job") == job.id)
+        self.assertEqual((rec["status"], rec["trigger"]), ("stopped", "web"))
+
+    def test_kill_tree_kills_children_too(self):
+        """Windows venvs launch the real interpreter as a child; Stop must take the child down as well."""
+        code = ("import subprocess,sys,time;"
+                "c=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);"
+                "print(c.pid,flush=True);time.sleep(60)")
+        parent = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, **jobs.spawn_kwargs())
+        self.addCleanup(lambda: parent.poll() is None and parent.kill())
+        child_pid = int(parent.stdout.readline())
+        self.assertTrue(jobs.lock._alive(child_pid))
+        self.assertTrue(jobs.kill_tree(parent.pid))
+        parent.wait(10)
+        end = time.time() + 10
+        while jobs.lock._alive(child_pid) and time.time() < end:
+            time.sleep(0.1)
+        self.assertFalse(jobs.lock._alive(child_pid), "child survived kill_tree")
+        parent.stdout.close()
+
+    def test_recover_matches_real_sync_pid_not_launcher_pid(self):
+        sleeper = subprocess.Popen([sys.executable, "-c", "import time;time.sleep(30)"])
+        self.addCleanup(lambda: (sleeper.kill(), sleeper.wait()))
+        j = jobs.Job("incremental")
+        j.pid, j.sync_pid = 999999, sleeper.pid  # launcher differs from the lock holder, as on a Windows venv
+        j.logfile.parent.mkdir(parents=True, exist_ok=True)
+        j.logfile.write_text("crawling...\n")
+        self.m._save(j)
+        m2 = jobs.Manager()
+        with mock.patch.object(jobs.lock, "holder", return_value={"pid": sleeper.pid, "started": j.started}):
+            m2.recover()
+        self.assertIsNotNone(m2.current)
+        self.assertEqual(m2.current.id, j.id)
+        sleeper.kill()
+        wait(m2)
+        self.assertIsNone(m2.current)
+
+    def test_recover_fallback_when_real_pid_was_never_noted(self):
+        sleeper = subprocess.Popen([sys.executable, "-c", "import time;time.sleep(30)"])
+        self.addCleanup(lambda: (sleeper.kill(), sleeper.wait()))
+        j = jobs.Job("incremental")
+        j.pid = 999999  # no sync_pid recorded: the app stopped within seconds of the start
+        j.logfile.parent.mkdir(parents=True, exist_ok=True)
+        j.logfile.write_text("")
+        self.m._save(j)
+        m2 = jobs.Manager()
+        with mock.patch.object(jobs.lock, "holder", return_value={"pid": sleeper.pid, "started": "2999-01-01T00:00:00"}):
+            m2.recover()
+        self.assertIsNotNone(m2.current)
+        sleeper.kill()
+        wait(m2)
+
+    def test_recover_does_not_adopt_a_foreign_older_lock(self):
+        j = jobs.Job("incremental")
+        j.pid = 999999
+        self.m._save(j)
+        m2 = jobs.Manager()
+        with mock.patch.object(jobs.lock, "holder", return_value={"pid": 4242, "started": "2000-01-01T00:00:00"}):
+            m2.recover()
+        self.assertIsNone(m2.current)
+        self.assertIn("interrupted", m2.history()[0]["summary"])
+
     def test_unknown_kind(self):
         with self.assertRaises(ValueError):
             self.m.start("rm -rf")
@@ -118,6 +188,12 @@ class SecurityTests(unittest.TestCase):
     def test_cross_origin_refused(self):
         h = {"x-token": A.TOKEN, "origin": "http://evil.example"}
         self.assertEqual(self.c.post("/sync/cancel", headers=h).status_code, 403)
+
+    def test_sync_panel_does_not_poll(self):
+        """A 3s poll re-rendered the live log and reopened its stream mid-run (flicker, lost lines). The stream's
+        'done' event refreshes the panel instead."""
+        tpl = (Path(A.__file__).parent / "templates" / "_sync_panel.html").read_text("utf-8")
+        self.assertNotIn("hx-trigger=\"every", tpl)
 
     def test_foreign_host_refused(self):
         self.assertEqual(self.c.get("/", headers={"host": "evil.example"}).status_code, 403)

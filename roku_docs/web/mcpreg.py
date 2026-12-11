@@ -242,7 +242,8 @@ async def test_server(timeout: float = 45) -> dict:
     from mcp.client.stdio import stdio_client
 
     s = server_spec()
-    params = StdioServerParameters(command=s["command"], args=s["args"], env=s["env"] or None,
+    # ROKU_DOCS_LOG=0: this test must not show up in the usage log
+    params = StdioServerParameters(command=s["command"], args=s["args"], env={**s["env"], "ROKU_DOCS_LOG": "0"},
                                    cwd=tempfile.gettempdir())
     t0 = time.time()
 

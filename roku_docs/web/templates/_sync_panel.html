@@ -1,4 +1,4 @@
-<div id="sync-panel" {% if cur %}hx-get="/sync/panel" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+<div id="sync-panel">
 {% if notice %}<p class="warn">{{ notice }}</p>{% endif %}
 <div class="actions">
 {% for k, (args, label) in kinds.items() %}
@@ -9,12 +9,14 @@
 </div>
 {% set job = cur or last %}
 {% if job %}<h3>{{ "Running" if cur else "Last run (this session)" }}: {{ kinds[job.kind][1] }}</h3>{% include "_log.html" %}{% endif %}
-<h3>History</h3>
-{% if not history %}<p class="muted">No jobs run from the web UI yet.</p>{% else %}
-<table class="hist"><tr><th>Started</th><th>Type</th><th>Result</th><th>Summary</th></tr>
+<h3>History <span class="muted small">(all runs: web, scheduled and command line)</span></h3>
+{% if not history %}<p class="muted">No runs recorded yet. Runs are recorded from now on.</p>{% else %}
+<table class="hist"><tr><th>Started</th><th>Trigger</th><th>Type</th><th>Result</th><th>Took</th><th>Summary</th></tr>
 {% for h in history %}<tr>
-  <td><a href="/sync/job/{{ h.id }}">{{ h.started.replace("T", " ") }}</a></td><td>{{ h.kind }}</td>
-  <td>{% if h.ended is none %}running{% elif h.cancelled %}stopped{% elif h.code == 0 %}ok{% else %}exit {{ h.code }}{% endif %}</td>
-  <td class="muted">{{ h.summary }}</td></tr>{% endfor %}
+  <td><a href="/sync/run/{{ h.id }}">{{ h.started.replace("T", " ") }}</a></td>
+  <td><span class="tag {{ h.trigger }}">{{ h.trigger }}</span></td><td>{{ h.kind }}</td>
+  <td class="st-{{ h.status }}">{{ h.status }}</td>
+  <td>{{ (h.seconds ~ "s") if h.seconds is not none else "" }}</td>
+  <td class="muted">{{ h | run_summary }}</td></tr>{% endfor %}
 </table>{% endif %}
 </div>

@@ -3,6 +3,8 @@ import asyncio
 import json
 import re
 import secrets
+import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -13,14 +15,26 @@ from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
 from markupsafe import Markup, escape
 
-from .. import core
-from . import mcpreg, scheduler
+from .. import config as C
+from .. import changes, core, coverage, runs, usage
+from . import health, mcpreg, scheduler
+from .cache import cache
 from .jobs import KINDS, JobError, manager
 
 HERE = Path(__file__).parent
+def _prewarm():
+    """Fill the slow-lookup caches at startup so the first visit to Schedule/Connect is instant."""
+    for key, fn in (("sched", scheduler.info), ("code", mcpreg.code_status)):
+        try:
+            cache.get(key, fn)
+        except Exception:
+            pass
+
+
 @asynccontextmanager
 async def lifespan(_):
     manager.recover()  # re-adopt a sync that was running when this app last stopped
+    threading.Thread(target=_prewarm, daemon=True).start()
     yield
 
 
@@ -68,15 +82,48 @@ templates.env.filters["snippet"] = snippet
 # browser POST to localhost cannot start jobs (it cannot read this token: no CORS, same-origin only).
 TOKEN = secrets.token_urlsafe(24)
 templates.env.globals["TOKEN"] = TOKEN
+templates.env.globals["alerts"] = health.alerts
+
+
+def run_summary(r: dict) -> str:
+    """One line for the history table."""
+    st = r.get("stats") or {}
+    if r["status"] == "busy":
+        return "skipped: another sync was running"
+    if r.get("kind") == "reindex" or not st:
+        base = f"indexed {r['indexed']} pages" if r.get("indexed") is not None else (r.get("note") or "")
+    else:
+        base = f"{st.get('new', 0)} new, {st.get('updated', 0)} updated, {st.get('unchanged', 0)} unchanged"
+        bad = [f"{st[k]} {k}" for k in ("failed", "missing", "uncovered") if st.get(k)]
+        if bad:
+            base += " (" + ", ".join(bad) + ")"
+    return base
+
+
+templates.env.filters["run_summary"] = run_summary
+
+
+SLOW_SECONDS = 1.0
+WEBLOG = C.DATA / "web.log"
 
 
 @app.middleware("http")
 async def _local_host_only(request: Request, call_next):
-    """Reject non-local Host headers (DNS rebinding) before anything runs."""
+    """Reject non-local Host headers (DNS rebinding) before anything runs; log slow requests."""
     host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]")
     if host not in ("127.0.0.1", "localhost", "::1"):
         return JSONResponse({"error": "bad host"}, status_code=403)
-    return await call_next(request)
+    t0 = time.time()
+    response = await call_next(request)
+    dt = time.time() - t0
+    if dt >= SLOW_SECONDS and not request.url.path.startswith("/sync/stream"):
+        try:
+            with open(WEBLOG, "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {request.method} {request.url.path} "
+                        f"{response.status_code} {dt:.2f}s\n")
+        except OSError:
+            pass
+    return response
 
 
 def require_token(request: Request):
@@ -98,7 +145,8 @@ async def _no_index(request: Request, exc):
 
 @app.get("/", response_class=HTMLResponse)
 def dashboard(request: Request):
-    return page(request, "dashboard.html", s=core.status(), active="dashboard")
+    last = runs.read(1)
+    return page(request, "dashboard.html", s=core.status(), last_run=last[0] if last else None, active="dashboard")
 
 
 @app.get("/search", response_class=HTMLResponse)
@@ -118,7 +166,17 @@ def doc(request: Request, slug: str):
     d = core.get_doc(slug)
     if not d:
         raise HTTPException(404, f"No such doc: {slug}")
-    return page(request, "doc.html", d=d, html=render_md(d["body"]), active="browse")
+    return page(request, "doc.html", d=d, html=render_md(d["body"]), changed=changes.last_changed(d["slug"]),
+                active="browse")
+
+
+@app.get("/doc/{slug}/diff", response_class=HTMLResponse)
+def doc_diff(request: Request, slug: str):
+    d = core.get_doc(slug)
+    if not d:
+        raise HTTPException(404, f"No such doc: {slug}")
+    return page(request, "diff.html", d=d, lines=changes.diff_lines(d["slug"]), changed=changes.last_changed(d["slug"]),
+                active="changes")
 
 
 TOOLS = {
@@ -146,7 +204,7 @@ async def run_tool(request: Request, tool: str):
         if v != "":
             kwargs[name] = int(v) if kind == "number" else v
     try:
-        out = getattr(server, tool)(**kwargs)
+        out = await asyncio.to_thread(getattr(server, tool), **kwargs)
     except Exception as e:  # show tool errors rather than a 500
         out = f"ERROR: {type(e).__name__}: {e}"
     return page(request, "_tool_output.html", tool=tool, kwargs=kwargs, out=out)
@@ -155,13 +213,13 @@ async def run_tool(request: Request, tool: str):
 # ---- Sync -------------------------------------------------------------
 def _job_view(request: Request, notice: str = ""):
     return page(request, "_sync_panel.html", cur=manager.current, last=manager.last,
-                history=manager.history(), kinds=KINDS, notice=notice)
+                history=runs.read(50), kinds=KINDS, notice=notice)
 
 
 @app.get("/sync", response_class=HTMLResponse)
 def sync_page(request: Request):
     return page(request, "sync.html", cur=manager.current, last=manager.last,
-                history=manager.history(), kinds=KINDS, active="sync")
+                history=runs.read(50), kinds=KINDS, active="sync")
 
 
 @app.get("/sync/panel", response_class=HTMLResponse)
@@ -186,6 +244,15 @@ def sync_cancel(request: Request):
     return _job_view(request, "Stop requested.")
 
 
+@app.get("/sync/run/{run_id}", response_class=HTMLResponse)
+def sync_run(request: Request, run_id: str):
+    r = runs.get(run_id)
+    if not r:
+        raise HTTPException(404)
+    has_log = bool(r.get("job") and manager.get(r["job"]))
+    return page(request, "run.html", r=r, has_log=has_log, active="sync")
+
+
 @app.get("/sync/job/{job_id}", response_class=HTMLResponse)
 def sync_job(request: Request, job_id: str):
     j = manager.get(job_id)
@@ -195,18 +262,23 @@ def sync_job(request: Request, job_id: str):
 
 
 @app.get("/sync/stream/{job_id}")
-async def sync_stream(job_id: str):
+async def sync_stream(request: Request, job_id: str):
     j = manager.get(job_id)
     if not j:
         raise HTTPException(404)
 
     async def gen():
-        i = 0
+        i, idle = 0, 0
         while True:
+            if await request.is_disconnected():
+                return
             n = len(j.lines)
             for line in j.lines[i:n]:
                 yield f"data: {json.dumps(line)}\n\n"
+            idle = 0 if n > i else idle + 1
             i = n
+            if idle and idle % 25 == 0:  # ~10s of silence: keep the connection (and disconnect detection) alive
+                yield ": keepalive\n\n"
             if not j.running and i >= len(j.lines):
                 yield f"event: done\ndata: {json.dumps({'code': j.code, 'cancelled': j.cancelled})}\n\n"
                 return
@@ -216,8 +288,9 @@ async def sync_stream(job_id: str):
 
 
 # ---- Schedule ---------------------------------------------------------
-def _sched_view(request: Request, notice: str = "", ok: bool = True):
-    return page(request, "_schedule_panel.html", i=scheduler.info(), days=scheduler.DAYS,
+def _sched_view(request: Request, notice: str = "", ok: bool = True, force: bool = False):
+    info, age = cache.get("sched", scheduler.info, ttl=30, force=force)
+    return page(request, "_schedule_panel.html", i=info, age=age, days=scheduler.DAYS,
                 notice=notice, ok=ok, win=scheduler.WIN)
 
 
@@ -227,26 +300,29 @@ def schedule_page(request: Request):
 
 
 @app.get("/schedule/panel", response_class=HTMLResponse)
-def schedule_panel(request: Request):
-    return _sched_view(request)
+def schedule_panel(request: Request, refresh: int = 0):
+    return _sched_view(request, force=bool(refresh))
 
 
 @app.get("/schedule/summary", response_class=HTMLResponse)
 def schedule_summary(request: Request):
-    return page(request, "_schedule_summary.html", i=scheduler.info())
+    info, _ = cache.get("sched", scheduler.info, ttl=30)
+    return page(request, "_schedule_summary.html", i=info)
 
 
 def _sched_action(request: Request, fn, *args):
     try:
-        return _sched_view(request, fn(*args))
+        msg, ok = fn(*args), True
     except scheduler.ScheduleError as e:
-        return _sched_view(request, str(e), ok=False)
+        msg, ok = str(e), False
+    cache.invalidate("sched")
+    return _sched_view(request, msg, ok, force=True)
 
 
 @app.post("/schedule/set", response_class=HTMLResponse, dependencies=[Depends(require_token)])
 async def schedule_set(request: Request):
     f = await request.form()
-    return _sched_action(request, scheduler.install, f.get("day", ""), f.get("time", ""))
+    return await asyncio.to_thread(_sched_action, request, scheduler.install, f.get("day", ""), f.get("time", ""))
 
 
 @app.post("/schedule/remove", response_class=HTMLResponse, dependencies=[Depends(require_token)])
@@ -260,8 +336,9 @@ def schedule_run(request: Request):
 
 
 # ---- MCP / Connect ----------------------------------------------------
-def _connect_view(request: Request, notice: str = "", ok: bool = True, test=None):
-    return page(request, "_connect_panel.html", code=mcpreg.code_status(), desktop=mcpreg.desktop_status(),
+def _connect_view(request: Request, notice: str = "", ok: bool = True, test=None, force: bool = False):
+    code, age = cache.get("code", mcpreg.code_status, ttl=30, force=force)
+    return page(request, "_connect_panel.html", code=code, age=age, desktop=mcpreg.desktop_status(),
                 add_cmd=mcpreg.code_add_command(), snippet=mcpreg.desktop_snippet(),
                 notice=notice, ok=ok, test=test)
 
@@ -272,8 +349,8 @@ def connect_page(request: Request):
 
 
 @app.get("/connect/panel", response_class=HTMLResponse)
-def connect_panel(request: Request):
-    return _connect_view(request)
+def connect_panel(request: Request, refresh: int = 0):
+    return _connect_view(request, force=bool(refresh))
 
 
 CONNECT_ACTIONS = {
@@ -285,12 +362,76 @@ CONNECT_ACTIONS = {
 @app.post("/connect/{action}", response_class=HTMLResponse, dependencies=[Depends(require_token)])
 async def connect_action(request: Request, action: str):
     if action == "test":
-        return _connect_view(request, test=await mcpreg.test_server())
+        return await asyncio.to_thread(_connect_view, request, "", True, await mcpreg.test_server())
     fn = CONNECT_ACTIONS.get(action)
     if not fn:
         raise HTTPException(404)
     try:
-        msg = await asyncio.to_thread(fn)
-        return await asyncio.to_thread(_connect_view, request, msg)
+        msg, ok = await asyncio.to_thread(fn), True
     except mcpreg.RegError as e:
-        return await asyncio.to_thread(_connect_view, request, str(e), False)
+        msg, ok = str(e), False
+    cache.invalidate("code")
+    return await asyncio.to_thread(_connect_view, request, msg, ok, None, True)
+
+
+# ---- Changes & health -------------------------------------------------
+@app.get("/changes", response_class=HTMLResponse)
+def changes_page(request: Request):
+    shown = []
+    for r in runs.read(100):
+        ch = r.get("changes")
+        if ch and any(ch["counts"].values()):
+            shown.append(r)
+    slugs = {s for r in shown for k in ("new", "updated", "removed") for s in r["changes"][k]}
+    titles = {}
+    if slugs and core.C.DB.exists():
+        con = core.db()
+        try:
+            marks = ",".join("?" * len(slugs))
+            titles = {row["slug"]: row["title"] for row in
+                      con.execute(f"SELECT slug, title FROM docs WHERE slug IN ({marks})", list(slugs))}
+        finally:
+            con.close()
+    has_prev = {s for s in slugs if changes.last_changed(s)}
+    return page(request, "changes.html", runs=shown, titles=titles, has_prev=has_prev, active="changes")
+
+
+@app.get("/health", response_class=HTMLResponse)
+def health_page(request: Request):
+    return page(request, "health.html", c=coverage.report(), active="health")
+
+
+# ---- Usage (MCP tool-call log) ----------------------------------------
+def _usage_ctx(days: int) -> dict:
+    days = days if days in (1, 7, 30, 90) else 7
+    d = usage.daily(14)
+    return {"days": days, "sum": usage.summary(days), "daily": d, "peak": max((x["n"] for x in d), default=0) or 1,
+            "searches": usage.top("search_docs", days), "empty": usage.top("search_docs", days, only_empty=True),
+            "missing_docs": usage.top("get_doc", days, only_empty=True), "docs": usage.top("get_doc", days, 10),
+            "slow": usage.slowest(days), "recent": usage.recent(25), "paused": C.USAGE_OFF.exists(),
+            "env_off": __import__("os").environ.get("ROKU_DOCS_LOG") == "0"}
+
+
+@app.get("/usage", response_class=HTMLResponse)
+def usage_page(request: Request, days: int = 7):
+    return page(request, "usage.html", u=_usage_ctx(days), active="usage")
+
+
+@app.get("/usage/recent", response_class=HTMLResponse)
+def usage_recent(request: Request):
+    return page(request, "_usage_recent.html", recent=usage.recent(25))
+
+
+@app.post("/usage/clear", response_class=HTMLResponse, dependencies=[Depends(require_token)])
+def usage_clear(request: Request):
+    n = usage.clear()
+    return page(request, "usage.html", u=_usage_ctx(7), notice=f"Cleared {n} logged calls.", active="usage")
+
+
+@app.post("/usage/pause/{state}", response_class=HTMLResponse, dependencies=[Depends(require_token)])
+def usage_pause(request: Request, state: str):
+    if state not in ("on", "off"):
+        raise HTTPException(404)
+    usage.set_paused(state == "on")
+    return page(request, "usage.html", u=_usage_ctx(7), active="usage",
+                notice="Logging paused." if state == "on" else "Logging resumed.")

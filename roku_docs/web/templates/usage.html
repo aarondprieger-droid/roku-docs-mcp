@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Usage</h1>
+{% if notice %}<p class="ok">{{ notice }}</p>{% endif %}
+<p class="muted">What assistants ask this MCP server, and what they fail to find. Logged locally in <code>data/usage.db</code> (90 days, never sent anywhere).
+{% if u.env_off %}<br><span class="warn">Logging is disabled by <code>ROKU_DOCS_LOG=0</code> in this environment.</span>{% endif %}</p>
+<div class="actions">
+  {% for d in [1, 7, 30, 90] %}<a class="btn {{ 'on' if d == u.days }}" href="/usage?days={{ d }}">{{ d }} day{{ "s" if d > 1 }}</a>{% endfor %}
+  {% if u.paused %}<button hx-post="/usage/pause/off" hx-target="body" hx-swap="innerHTML">Resume logging</button>
+  {% else %}<button hx-post="/usage/pause/on" hx-target="body" hx-swap="innerHTML">Pause logging</button>{% endif %}
+  <button class="danger" hx-post="/usage/clear" hx-target="body" hx-swap="innerHTML" hx-confirm="Delete all logged calls?">Clear log</button>
+</div>
+{% if u.paused %}<p class="banner info">Logging is paused. New calls are not recorded.</p>{% endif %}
+<div class="cards">
+  <div class="card"><div class="n">{{ u.sum.total }}</div><div>tool calls</div></div>
+  <div class="card"><div class="n">{{ (u.sum.search_empty_rate * 100) | round | int }}%</div><div>searches with no results</div></div>
+  <div class="card"><div class="n">{{ u.sum.errors }}</div><div>errors</div></div>
+  <div class="card"><div class="n small">{% for c in u.sum.clients %}{{ c.client }} ({{ c.n }}){{ ", " if not loop.last }}{% else %}none yet{% endfor %}</div><div>clients</div></div>
+</div>
+<h3>Calls per day</h3>
+<div class="bars">{% for d in u.daily %}<div class="bar" title="{{ d.day }}: {{ d.n }}"><span style="height:{{ (d.n / u.peak * 100) | round | int }}%"></span><small>{{ d.day[8:] }}</small></div>{% endfor %}</div>
+<div class="cols">
+<div><h3>Searches that found nothing</h3>
+{% if not u.empty %}<p class="muted">None. Every search found something.</p>{% else %}
+<table class="hist"><tr><th>Query</th><th>Times</th><th>Last</th></tr>
+{% for r in u.empty %}<tr><td><a href="/search?q={{ r.q | urlencode }}">{{ r.q }}</a></td><td>{{ r.n }}</td><td class="muted">{{ r.last.replace("T", " ")[:16] }}</td></tr>{% endfor %}</table>{% endif %}
+<h3>Docs requested that do not exist</h3>
+{% if not u.missing_docs %}<p class="muted">None.</p>{% else %}
+<table class="hist"><tr><th>Slug</th><th>Times</th></tr>{% for r in u.missing_docs %}<tr><td>{{ r.q }}</td><td>{{ r.n }}</td></tr>{% endfor %}</table>{% endif %}</div>
+<div><h3>Top searches</h3>
+{% if not u.searches %}<p class="muted">Nothing logged yet.</p>{% else %}
+<table class="hist"><tr><th>Query</th><th>Times</th><th>Avg hits</th></tr>
+{% for r in u.searches %}<tr><td><a href="/search?q={{ r.q | urlencode }}">{{ r.q }}</a></td><td>{{ r.n }}</td><td>{{ r.avg_hits }}</td></tr>{% endfor %}</table>{% endif %}
+<h3>Most requested docs</h3>
+{% if not u.docs %}<p class="muted">Nothing logged yet.</p>{% else %}
+<table class="hist"><tr><th>Doc</th><th>Times</th></tr>{% for r in u.docs %}<tr><td><a href="/doc/{{ r.q }}">{{ r.q }}</a></td><td>{{ r.n }}</td></tr>{% endfor %}</table>{% endif %}</div>
+</div>
+<h3>Slowest calls</h3>
+<table class="hist"><tr><th>When</th><th>Tool</th><th>Query</th><th>ms</th></tr>
+{% for r in u.slow %}<tr><td>{{ r.ts.replace("T", " ") }}</td><td>{{ r.tool }}</td><td>{{ r.q or "" }}</td><td>{{ r.ms }}</td></tr>{% else %}<tr><td colspan="4" class="muted">Nothing logged yet.</td></tr>{% endfor %}</table>
+<h3>Recent calls <span class="muted small">(refreshes while this tab is visible)</span></h3>
+<div hx-get="/usage/recent" hx-trigger="every 5s [document.visibilityState==='visible']" hx-swap="innerHTML">{% with recent = u.recent %}{% include "_usage_recent.html" %}{% endwith %}</div>
+{% endblock %}
