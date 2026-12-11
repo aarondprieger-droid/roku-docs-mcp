@@ -44,3 +44,11 @@ details.tool summary{cursor:pointer}details.tool ul{columns:2;padding-left:1.2re
 .bars{display:flex;gap:4px;align-items:flex-end;height:90px;margin:.5rem 0 1.2rem}.bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center}
 .bar span{display:block;background:var(--accent);border-radius:3px 3px 0 0;min-height:2px}.bar small{color:var(--muted);font-size:.7em}
 tr.bad td{background:rgba(179,38,30,.08)}nav{flex-wrap:wrap}
+.outline{background:var(--card);padding:.6rem .9rem;border-radius:6px;margin:1rem 0}.outline summary{cursor:pointer;font-weight:600}.outline .tree{max-height:20rem;overflow:auto}
+.doc :is(h1,h2,h3,h4,h5,h6){scroll-margin-top:4.5rem}
+@media (min-width:1100px){
+main.has-outline{max-width:none;margin-left:0;margin-right:0;padding-left:calc(300px + 2rem)}
+main.has-outline>*{max-width:980px}
+main.has-outline .outline{position:fixed;left:0;top:3.6rem;bottom:0;width:300px;max-width:none;margin:0;border-radius:0;border-right:1px solid var(--line);overflow:auto}
+main.has-outline .outline .tree{max-height:none;overflow:visible}
+}

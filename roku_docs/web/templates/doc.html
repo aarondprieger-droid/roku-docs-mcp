@@ -1,8 +1,24 @@
 {% extends "base.html" %}
 {% block title %}{{ d.title }}{% endblock %}
+{% block mainattrs %}{% if outline | length > 1 %} class="has-outline"{% endif %}{% endblock %}
 {% block body %}
 <p class="muted">{{ d.section }}</p>
 {% if changed %}<p class="banner info">Changed by the sync of {{ changed.at.replace("T", " ")[:16] }}. <a href="/doc/{{ d.slug }}/diff">View what changed</a></p>{% endif %}
+{% if outline | length > 1 %}
+<details class="outline" open>
+  <summary>On this page</summary>
+  <div class="actions">
+    <button type="button" id="expand-all">Expand all</button>
+    <button type="button" id="collapse-all">Collapse all</button>
+  </div>
+  <div class="tree">
+  {% for h in outline %}
+    <div class="node l{{ [h.level, 6] | min }}" data-level="{{ h.level }}">{% if h.has_children %}<button type="button" class="tog" aria-expanded="true" title="Collapse / expand">▼</button>{% else %}<span class="tog-spacer"></span>{% endif %}<a href="#{{ h.id }}"{% if h.has_children %} class="cat"{% endif %}>{{ h.label }}</a></div>
+  {% endfor %}
+  </div>
+</details>
+<script src="/static/tree.js"></script>
+{% endif %}
 <article class="doc">{{ html }}</article>
 <p class="muted">Source: <a href="{{ d.url }}" target="_blank" rel="noopener noreferrer">{{ d.url }}</a> · updated {{ d.updated_at }}</p>
 {% endblock %}

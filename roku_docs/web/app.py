@@ -133,11 +133,46 @@ def _extract_html_tables(body: str):
     return "".join(parts), saved
 
 
-def render_md(body: str) -> Markup:
+def _slugify_heading(text: str) -> str:
+    s = re.sub(r"[^\w\s-]", "", text.lower()).strip()
+    return re.sub(r"[\s]+", "-", s) or "section"
+
+
+def _anchor_headings(tokens, outline: list):
+    """Give every heading an id and append {id, label, level, has_children} to `outline`, where level is the
+    nesting depth (an h2 under an h1 is 1, an h3 under that h2 is 2, ...; skipped heading levels don't add depth)."""
+    used: set[str] = set()
+    stack: list[int] = []
+    for i, t in enumerate(tokens):
+        if t.type != "heading_open":
+            continue
+        inline = tokens[i + 1] if i + 1 < len(tokens) else None
+        # Rendered text (backslash escapes resolved, emphasis/code marks dropped), not the raw markdown source.
+        label = "".join(c.content if c.type in ("text", "code_inline") else " " if c.type in ("softbreak", "hardbreak")
+                        else "" for c in (inline.children or [])) if inline else ""
+        label = _MD_ESC.sub(r"\1", label).strip()
+        base = _slugify_heading(label)
+        slug, n = base, 0
+        while slug in used:
+            n += 1
+            slug = f"{base}-{n}"
+        used.add(slug)
+        t.attrSet("id", slug)
+        rank = int(t.tag[1])
+        while stack and stack[-1] >= rank:
+            stack.pop()
+        outline.append({"id": slug, "label": label, "level": len(stack), "has_children": False})
+        stack.append(rank)
+    for a, b in zip(outline, outline[1:]):
+        a["has_children"] = b["level"] > a["level"]
+
+
+def render_md(body: str, outline: list | None = None) -> Markup:
     body = _CALLOUT.sub(lambda m: f"{m.group(1)}**{m.group(2).capitalize()}**  ", body)
     body, saved = _extract_html_tables(body)
     tokens = _md.parse(body)
     _rewrite_links(tokens)
+    _anchor_headings(tokens, outline if outline is not None else [])
     html_out = _md.renderer.render(tokens, _md.options, {})
     for n, h in enumerate(saved):
         html_out = html_out.replace(f"<p>ROKUHTMLBLOCK{n}X</p>", f'<div class="tbl-wrap">{h}</div>')
@@ -245,7 +280,9 @@ def doc(request: Request, slug: str):
     d = core.get_doc(slug)
     if not d:
         raise HTTPException(404, f"No such doc: {slug}")
-    return page(request, "doc.html", d=d, html=render_md(d["body"]), changed=changes.last_changed(d["slug"]),
+    outline: list = []
+    html = render_md(d["body"], outline)
+    return page(request, "doc.html", d=d, html=html, outline=outline, changed=changes.last_changed(d["slug"]),
                 active="browse")
 
 
