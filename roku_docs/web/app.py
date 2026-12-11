@@ -6,6 +6,7 @@ import secrets
 import threading
 import time
 from contextlib import asynccontextmanager
+from html.parser import HTMLParser
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -59,10 +60,88 @@ def _rewrite_links(tokens):
             _rewrite_links(t.children)
 
 
+_ALLOWED = {"table", "thead", "tbody", "tfoot", "tr", "th", "td", "ul", "ol", "li", "p", "strong", "b", "em", "i",
+            "code", "pre", "br", "a", "h4", "h5", "h6", "span", "div", "sub", "sup"}
+_VOID = {"br"}
+_MD_ESC = re.compile(r"\\([\\`*_{}\[\]()<>#+\-.!|~])")
+
+
+class _HtmlCleaner(HTMLParser):
+    """Re-emits an embedded HTML fragment with an allowlist of tags, no attributes except a safe href,
+    and the markdown backslash-escapes the doc source left inside the HTML undone."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in _ALLOWED:
+            return
+        extra = ""
+        if tag == "a":
+            href = dict(attrs).get("href") or ""
+            m = _LINK.match(href)
+            if m:
+                href = f"/doc/{core.normalize_slug(m.group(1))}{m.group(2) or ''}"
+                extra = f' href="{escape(href)}"'
+            elif re.match(r"https?://", href, re.I):
+                extra = f' href="{escape(href)}" target="_blank" rel="noopener noreferrer"'
+        self.out.append(f"<{tag}{extra}>")
+
+    def handle_endtag(self, tag):
+        if tag in _ALLOWED and tag not in _VOID:
+            self.out.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        self.out.append(str(escape(_MD_ESC.sub(r"\1", data))))
+
+
+_TABLE_TAG = re.compile(r"<(/?)table\b[^>]*>", re.I)
+_FENCE = re.compile(r"(```.*?```|~~~.*?~~~)", re.S)
+_CALLOUT = re.compile(r"^(\s*>\s*)\\?\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\\?\]\s*$", re.M | re.I)
+
+
+def _top_level_tables(text: str):
+    """Yield (start, end) of each outermost <table>...</table>, so nested tables stay inside their parent."""
+    depth, start = 0, 0
+    for m in _TABLE_TAG.finditer(text):
+        if m.group(1):
+            if depth:
+                depth -= 1
+                if depth == 0:
+                    yield start, m.end()
+        else:
+            if depth == 0:
+                start = m.start()
+            depth += 1
+
+
+def _extract_html_tables(body: str):
+    """Docs embed raw (even JSX-flavoured, nested) <table> HTML. Swap each for a placeholder paragraph
+    and return the sanitized HTML to put back after markdown rendering. Fenced code is left alone."""
+    saved: list[str] = []
+    parts = _FENCE.split(body)
+    for i in range(0, len(parts), 2):
+        text, out, pos = parts[i], [], 0
+        for s, e in _top_level_tables(text):
+            c = _HtmlCleaner()
+            c.feed(text[s:e].replace("\\<", "&lt;"))
+            saved.append("".join(c.out))
+            out += [text[pos:s], f"\n\nROKUHTMLBLOCK{len(saved) - 1}X\n\n"]
+            pos = e
+        parts[i] = "".join(out) + text[pos:]
+    return "".join(parts), saved
+
+
 def render_md(body: str) -> Markup:
+    body = _CALLOUT.sub(lambda m: f"{m.group(1)}**{m.group(2).capitalize()}**  ", body)
+    body, saved = _extract_html_tables(body)
     tokens = _md.parse(body)
     _rewrite_links(tokens)
-    return Markup(_md.renderer.render(tokens, _md.options, {}))
+    html_out = _md.renderer.render(tokens, _md.options, {})
+    for n, h in enumerate(saved):
+        html_out = html_out.replace(f"<p>ROKUHTMLBLOCK{n}X</p>", f'<div class="tbl-wrap">{h}</div>')
+    return Markup(html_out)
 
 
 def snippet(s: str) -> Markup:

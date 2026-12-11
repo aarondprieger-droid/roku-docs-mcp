@@ -20,6 +20,7 @@ input.big{width:100%;font-size:1.1rem;padding:.6rem .8rem;border:1px solid var(-
 .l1{margin-left:1.2rem}.l2{margin-left:2.4rem}.l3{margin-left:3.6rem}.l4{margin-left:4.8rem}.l5{margin-left:6rem}.l6{margin-left:7.2rem}
 .doc{overflow-wrap:anywhere}.doc pre,.out{background:var(--card);padding:.8rem;border-radius:6px;overflow:auto;white-space:pre-wrap}
 .doc table{border-collapse:collapse}.doc td,.doc th{border:1px solid var(--line);padding:.3rem .6rem}
+.doc .tbl-wrap{overflow-x:auto;margin:1rem 0}.doc td,.doc th{vertical-align:top;text-align:left}.doc td ul,.doc td ol{margin:0;padding-left:1.2rem}.doc td table{margin:.5rem 0}
 .tool{background:var(--card);border-radius:10px;padding:1rem;margin:1rem 0}.tool label{margin-right:1rem}
 .tool input{padding:.3rem .5rem;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
 button{padding:.35rem .9rem;border:0;border-radius:6px;background:var(--accent);color:#fff;cursor:pointer}
